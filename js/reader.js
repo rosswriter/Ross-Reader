@@ -6,11 +6,11 @@ import { readWord, readMarkdown } from "./docs.js";
 import * as wordio from "./wordio.js";
 import * as md from "./md.js";
 
-export const VERSION = "1.2.0";
+export const VERSION = "1.3.0";
 const $ = (id) => document.getElementById(id);
 const OBJ = md.OBJ || "￼";
 const NOTE_TOKEN = /([fe]-?\d+)/;
-const COLOURS = [["yellow", "Yellow"], ["green", "Green"], ["cyan", "Blue"], ["magenta", "Pink"], ["orange", "Orange"]];
+const COLOURS = [["lightGray", "Grey"], ["yellow", "Yellow"], ["green", "Green"], ["cyan", "Blue"], ["magenta", "Pink"], ["orange", "Orange"]];
 const FONTS = [["Caladea", "Cambria (Caladea)"], ["Literata", "Literata"], ["EB Garamond", "Garamond"], ["Lora", "Lora"],
   ["Georgia", "Georgia"], ["Inter", "Sans (Inter)"]];
 
@@ -46,10 +46,13 @@ const dbDel = (s, k) => tx(s, "readwrite", (o) => o.delete(k));
 const dbAll = (s) => tx(s, "readonly", (o) => o.getAll());
 if (navigator.storage && navigator.storage.persist) navigator.storage.persist().catch(() => {});
 
-const S = { theme: "light", font: "Caladea", size: 19, lh: 1.55, margin: 6, align: "justify", mode: "paged", hl: "yellow",
+const S = { theme: "light", font: "Caladea", size: 19, lh: 1.55, margin: 6, align: "justify", mode: "paged", hl: "lightGray",
   awake: true, author: "", panelW: 340, width: "full", spread: true };
 const MEASURE = { narrow: 25, medium: 30, wide: 37 };   // the longest line (em): about 55, 65 and 80 letters
-async function loadSettings() { try { Object.assign(S, (await dbGet("kv", "settings")) || {}); } catch (e) { /* defaults */ } }
+async function loadSettings() {
+  try { Object.assign(S, (await dbGet("kv", "settings")) || {}); } catch (e) { /* defaults */ }
+  if (!S.greyFirst) { S.hl = "lightGray"; S.greyFirst = true; saveSettings(); }   // (1.3.0) grey, the colour preferred
+}
 let settingsTimer = 0;
 function saveSettings() { clearTimeout(settingsTimer); settingsTimer = setTimeout(() => dbPut("kv", { ...S }, "settings").catch(() => {}), 300); }
 
@@ -570,7 +573,7 @@ function next() {
   if (B.page < B.pages - 1) return showPage(B.page + 1, true);
   const i = B.entries.findIndex((e) => e.id === B.sec);
   if (i >= 0 && i < B.entries.length - 1) { $("book").classList.remove("turning"); showSection(B.entries[i + 1].id); $("book").style.transform = "translateX(0)"; countPages(); showPage(0); fadeIn(); }
-  else toast("The end of the book.");
+  else { showPage(B.page, true); toast("The end of the book."); }
 }
 function prev() {
   letGo();
@@ -579,6 +582,7 @@ function prev() {
   if (B.page > 0) return showPage(B.page - 1, true);
   const i = B.entries.findIndex((e) => e.id === B.sec);
   if (i > 0) { $("book").classList.remove("turning"); showSection(B.entries[i - 1].id); $("book").style.transform = "translateX(0)"; countPages(); showPage(B.pages - 1); fadeIn(); }
+  else showPage(B.page, true);   // the first page: it springs back
 }
 // where you are: the first words on the page (or at the top of the screen)
 function anchor() {
@@ -662,16 +666,17 @@ function savePlace() {
 }
 
 // ------------------------------------------------------------------ touch: tap the edges, swipe, pinch to zoom
+let lastSwipe = 0;
 function rigTouch() {
   const v = $("view");
-  let sx = 0, sy = 0, st = 0, pinch = null, moved = false;
+  let sx = 0, sy = 0, st = 0, pinch = null, moved = false, drag = null;
   v.addEventListener("touchstart", (e) => {
     if (e.touches.length === 2) {
       const [a, b] = e.touches;
       pinch = { d: Math.hypot(a.clientX - b.clientX, a.clientY - b.clientY), size: S.size, at: held() };
       return;
     }
-    sx = e.touches[0].clientX; sy = e.touches[0].clientY; st = Date.now(); moved = false;
+    sx = e.touches[0].clientX; sy = e.touches[0].clientY; st = Date.now(); moved = false; drag = null;
     if (S.mode === "scroll") letGo();
   }, { passive: true });
   v.addEventListener("touchmove", (e) => {
@@ -684,6 +689,23 @@ function rigTouch() {
       return;
     }
     moved = true;
+    // the page follows the finger, left or right
+    if (S.mode !== "paged" || e.touches.length !== 1 || hasSel()) return;
+    const dx = e.touches[0].clientX - sx, dy = e.touches[0].clientY - sy;
+    if (!drag) {
+      if (Math.abs(dx) < 10 || Math.abs(dx) < Math.abs(dy) * 1.3) return;
+      drag = { base: -B.page * view().clientWidth };
+      clearTimeout(showPage.t);
+      $("book").classList.remove("turning");
+      hidePop();
+    }
+    e.preventDefault();
+    const atEnd = (dx < 0 && B.page >= B.pages - 1 && B.sec === B.entries[B.entries.length - 1].id) || (dx > 0 && B.page === 0 && B.sec === B.entries[0].id);
+    const lastOrFirst = (dx < 0 && B.page >= B.pages - 1) || (dx > 0 && B.page === 0);
+    // past the chapter's last page: a little give (the next chapter comes in when you let go); at the book's ends: less
+    const shown = atEnd ? dx / 4 : lastOrFirst ? dx / 2 : dx;
+    $("book").style.transform = `translateX(${drag.base + shown}px)`;
+    drag.dx = dx;
   }, { passive: false });
   v.addEventListener("touchend", (e) => {
     if (pinch) {
@@ -697,13 +719,19 @@ function rigTouch() {
       }
       return;
     }
-    if (!moved || hasSel() || S.mode !== "paged") return;
-    const t = e.changedTouches[0], dx = t.clientX - sx, dy = t.clientY - sy;
-    if (Math.abs(dx) > 50 && Math.abs(dx) > Math.abs(dy) * 1.4 && Date.now() - st < 800) { if (dx < 0) next(); else prev(); }
+    if (!moved || S.mode !== "paged") return;
+    if (drag) {
+      const dx = drag.dx || 0, w = view().clientWidth, fast = Math.abs(dx) / Math.max(1, Date.now() - st) > 0.35;
+      drag = null;
+      lastSwipe = Date.now();
+      if (Math.abs(dx) > w * 0.18 || (fast && Math.abs(dx) > 30)) { if (dx < 0) next(); else prev(); }
+      else showPage(B.page, true);   // not far enough: it springs back
+      return;
+    }
   }, { passive: true });
   // a tap in the middle: the bars hidden or shown; on a footnote mark: the note; on a highlight: what to do with it
   v.addEventListener("click", (e) => {
-    if (hasSel() || Date.now() - lastSel < 500) return;
+    if (hasSel() || Date.now() - lastSel < 500 || Date.now() - lastSwipe < 350) return;
     if (!$("selpop").hidden) { hidePop(); return; }  // a tap off the menu just closes it  // a tap that only lets go of chosen words doesn't turn the page
     const fn = e.target.closest && e.target.closest("sup.fn");
     if (fn) { showFootnote(fn); return; }

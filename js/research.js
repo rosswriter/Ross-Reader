@@ -634,11 +634,11 @@ export async function showPdf(box, file, actions = {}) {
   // --- 1.19.1: highlights and comments, read from the PDF and saved into it (standard PDF highlight and note
   // annotations, as Ross Writer, Acrobat and Okular make and read). The ones it has are drawn by us over the page
   // (PDF.js told not to draw them: noView), so they can be changed, removed and added to; Save writes them all back.
-  const COLOURS = { yellow: [255, 235, 59], green: [118, 255, 122], blue: [100, 181, 246], pink: [255, 128, 171] };
+  const COLOURS = { grey: [205, 205, 205], yellow: [255, 235, 59], green: [118, 255, 122], blue: [100, 181, 246], pink: [255, 128, 171] };
   const KINDS = { Highlight: "Highlight", Underline: "Underline", StrikeOut: "StrikeOut", Squiggly: "Squiggly", Text: "Text" };
   // (1.27.2) the colour you last chose, kept (actions.hlColour / actions.onHlColour: the app's own names)
-  const FROM_APP = { yellow: "yellow", green: "green", cyan: "blue", magenta: "pink" };
-  const TO_APP = { yellow: "yellow", green: "green", blue: "cyan", pink: "magenta" };
+  const FROM_APP = { lightGray: "grey", yellow: "yellow", green: "green", cyan: "blue", magenta: "pink" };
+  const TO_APP = { grey: "lightGray", yellow: "yellow", green: "green", blue: "cyan", pink: "magenta" };
   let hlColour = FROM_APP[actions.hlColour] || "yellow";
   hlSw.style.background = `rgb(${COLOURS[hlColour]})`;
   const chooseColour = (name) => { hlColour = name; hlSw.style.background = `rgb(${COLOURS[name]})`; if (actions.onHlColour) actions.onHlColour(TO_APP[name] || "yellow"); };
