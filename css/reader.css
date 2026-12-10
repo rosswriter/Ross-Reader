@@ -74,8 +74,8 @@ input, select { font: inherit; color: var(--ink); background: var(--paper); bord
 #reader.scroll #pages { overflow-y: auto; overflow-x: hidden; -webkit-overflow-scrolling: touch; }
 #book { font-family: var(--font); font-size: var(--size); line-height: var(--lh); color: var(--ink); text-align: var(--align);
   hyphens: auto; -webkit-hyphens: auto; overflow-wrap: break-word; word-wrap: break-word; padding: 0 var(--margin); }
-#reader.scroll #book { max-width: min(var(--measure, 46em), 100%); margin: 0 auto; padding-top: 18px; padding-bottom: 40vh; }
-#reader.paged #book { height: 100%; column-fill: auto; column-gap: calc(2 * var(--pad)); padding: 22px var(--pad) 22px var(--pad);
+#reader.scroll #book { max-width: min(var(--measure, 46em), 100%); margin: 0 auto; padding-top: var(--vpad, 18px); padding-bottom: 40vh; }
+#reader.paged #book { height: 100%; column-fill: auto; column-gap: calc(2 * var(--pad)); padding: var(--vpad, 22px) var(--pad) var(--vpad, 22px) var(--pad);
   --pad: max(18px, var(--margin)); will-change: transform; }
 #book section { }
 #reader.paged #book section:not(.cur) { display: none; }
@@ -215,3 +215,14 @@ input, select { font: inherit; color: var(--ink); background: var(--paper); bord
 .pgarrow:hover, .pgarrow:focus-visible { opacity: 1; }
 @media (hover: hover) and (pointer: fine) { #reader:not(.bars-off):not(.arrows-off) .pgarrow { display: block; } }
 #reader.arrows-on:not(.bars-off) .pgarrow { display: block; }
+
+/* (1.3.5) the menu's grip: drag it to put the menu where you like */
+#sel-grip { height: 18px; margin: -4px -6px 2px; cursor: grab; touch-action: none; display: flex; align-items: center; justify-content: center; }
+#sel-grip::before { content: ""; width: 38px; height: 4px; border-radius: 2px; background: #6c6c72; }
+#selpop.dragging { cursor: grabbing; opacity: .92; }
+#selpop.dragging #sel-grip::before { background: #fff; }
+#selpop.placed::after { display: none; }
+
+/* (1.3.5) sliders in Aa */
+#sheet-in input.slider { flex: 1; min-width: 120px; accent-color: var(--accent); }
+#sheet-in .val { min-width: 52px; text-align: right; font-variant-numeric: tabular-nums; color: var(--muted); font-size: 13px; }

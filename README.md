@@ -14,10 +14,13 @@ On a phone or tablet, use the browser's menu and choose *Add to Home screen* or 
 - **Aa** also sets:
   - the typeface (Cambria-style Caladea, Literata, Garamond, Lora, Georgia, Inter);
   - justified or left-aligned text;
-  - line spacing and margins;
+  - line spacing;
+  - margins, set by hand: a slider for the sides and one for top and bottom (or the Narrow, Normal and Wide presets);
   - page width (Narrow, Medium, Wide or Full: lines of about 55, 65 or 80 letters, or the whole screen);
   - two pages side by side on a tablet held sideways, or one page;
-  - light, sepia or dark.
+  - light, sepia or dark;
+  - how the screen turns: with the tablet, or held upright or sideways while reading (most reliable when Ross Reader is installed to the home screen);
+  - where the highlight menu opens: beside the words (close, further or far from them), or wherever you drag it by the bar along its top.
 - **Progress** shows as a percentage at the foot, with the chapter and page.
 - **Bars:** tap the middle of the page to hide or show them.
 - **Footnotes:** tap a footnote number to read the note without losing your page.

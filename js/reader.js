@@ -6,7 +6,7 @@ import { readWord, readMarkdown } from "./docs.js";
 import * as wordio from "./wordio.js";
 import * as md from "./md.js";
 
-export const VERSION = "1.3.4";
+export const VERSION = "1.3.5";
 const $ = (id) => document.getElementById(id);
 const OBJ = md.OBJ || "￼";
 const NOTE_TOKEN = /([fe]-?\d+)/;
@@ -47,7 +47,7 @@ const dbAll = (s) => tx(s, "readonly", (o) => o.getAll());
 if (navigator.storage && navigator.storage.persist) navigator.storage.persist().catch(() => {});
 
 const S = { theme: "light", font: "Caladea", size: 19, lh: 1.55, margin: 6, align: "justify", mode: "paged", hl: "lightGray",
-  awake: true, author: "", panelW: 340, width: "full", spread: true, arrows: "auto" };
+  awake: true, author: "", panelW: 340, width: "full", spread: true, arrows: "auto", popGap: 56, popAt: null, vmargin: 22, orient: "auto" };
 const MEASURE = { narrow: 25, medium: 30, wide: 37 };   // the longest line (em): about 55, 65 and 80 letters
 async function loadSettings() {
   try { Object.assign(S, (await dbGet("kv", "settings")) || {}); } catch (e) { /* defaults */ }
@@ -73,6 +73,7 @@ function applyLook() {
   r.setProperty("--size", S.size + "px");
   r.setProperty("--lh", S.lh);
   r.setProperty("--margin", S.margin + "%");
+  r.setProperty("--vpad", (S.vmargin ?? 22) + "px");
   r.setProperty("--align", S.align);
   r.setProperty("--font", `"${S.font}", Cambria, Georgia, serif`);
   r.setProperty("--panel-w", S.panelW + "px");
@@ -106,6 +107,7 @@ async function giveText(text, subject) {
 
 // ------------------------------------------------------------------ the docked sheet (no floating windows)
 function sheet(build) {
+  if (typeof hidePop === "function") hidePop();
   const box = $("sheet-in");
   box.textContent = "";
   build(box);
@@ -253,6 +255,7 @@ async function openBook(id) {
   $("bk-chapter").textContent = rec.author || "";
   history.pushState({ book: id }, "");
   wakeOn();
+  holdOrientation(false);
   if (rec.kind === "pdf") return openPdf(rec, file);
   $("pdfbox").hidden = true;
   $("pages").hidden = false;
@@ -487,7 +490,7 @@ const spread = () => S.mode === "paged" && S.spread && view().clientWidth >= 880
 // the page arrows showing (a mouse, or chosen): the margin leaves them room, clear of the words
 const arrowsShown = () => S.arrows === "on" || (S.arrows !== "off" && matchMedia("(hover: hover) and (pointer: fine)").matches);
 function padFor(w) {
-  const pad = Math.max(arrowsShown() ? 58 : 18, w * S.margin / 100);
+  const pad = Math.max(arrowsShown() ? 58 : 14, w * S.margin / 100);
   const em = MEASURE[S.width];
   if (!em) return pad;
   return Math.max(pad, (w - em * S.size) / 2);
@@ -1037,18 +1040,28 @@ function buildPop(st, rects) {
   place(pop, rects);
 }
 // below the words (the phone's own Copy menu sits above them); above them when there's no room below; never over them
-const GAP = 28;   // (1.3.1) the menu stands this far from the words (twice what it was)
+// (1.3.5) how far from the words (Aa ▸ Highlight menu), or the place you dragged it to (kept, as a share of the screen)
+const GAP = () => S.popGap || 56;
 function place(pop, rects) {
   rects = rects.filter((r) => r.width > 0 && r.height > 0);
   const vr = view().getBoundingClientRect();
   const W = pop.offsetWidth, H = pop.offsetHeight;
+  if (S.popAt) {
+    pop.style.left = Math.max(4, Math.min(window.innerWidth - W - 4, S.popAt.x * window.innerWidth)) + "px";
+    pop.style.top = Math.max(4, Math.min(window.innerHeight - H - 4, S.popAt.y * window.innerHeight)) + "px";
+    pop.classList.remove("below", "above");
+    pop.classList.add("placed");
+    return;
+  }
+  pop.classList.remove("placed");
+  const GAPpx = GAP();
   let top, cx, below = true;
   if (!rects.length) { top = vr.bottom - H - 12; cx = vr.left + vr.width / 2; }
   else {
     const t = Math.min(...rects.map((r) => r.top)), b = Math.max(...rects.map((r) => r.bottom));
     const last = rects[rects.length - 1], first = rects[0];
-    if (b + GAP + H <= vr.bottom - 4) { top = b + GAP; cx = (last.left + last.right) / 2; }
-    else if (t - GAP - H >= vr.top + 4) { top = t - GAP - H; cx = (first.left + first.right) / 2; below = false; }
+    if (b + GAPpx + H <= vr.bottom - 4) { top = b + GAPpx; cx = (last.left + last.right) / 2; }
+    else if (t - GAPpx - H >= vr.top + 4) { top = t - GAPpx - H; cx = (first.left + first.right) / 2; below = false; }
     else { top = Math.max(vr.top + 4, vr.bottom - H - 8); cx = (last.left + last.right) / 2; }
   }
   const left = Math.max(8, Math.min(window.innerWidth - W - 8, cx - W / 2));
@@ -1058,16 +1071,56 @@ function place(pop, rects) {
   pop.classList.toggle("below", below);
   pop.classList.toggle("above", !below);
 }
+// the menu's grip: drag the menu wherever you like; it opens there from then on (Aa ▸ Highlight menu puts it back beside the words)
+let popDrag = null, dragEnded = 0;
+function rigGrip() {
+  const g = $("sel-grip"), pop = $("selpop");
+  const stop = (e) => { e.preventDefault(); e.stopPropagation(); };
+  g.addEventListener("mousedown", stop);
+  g.addEventListener("touchstart", (e) => { e.preventDefault(); }, { passive: false });
+  g.addEventListener("pointerdown", (e) => {
+    stop(e);
+    try { g.setPointerCapture(e.pointerId); } catch (x) { /* fine */ }
+    const r = pop.getBoundingClientRect();
+    popDrag = { dx: e.clientX - r.left, dy: e.clientY - r.top, moved: false };
+    pop.classList.add("dragging");
+  });
+  g.addEventListener("pointermove", (e) => {
+    if (!popDrag) return;
+    popDrag.moved = true;
+    const W = pop.offsetWidth, H = pop.offsetHeight;
+    pop.style.left = Math.max(4, Math.min(window.innerWidth - W - 4, e.clientX - popDrag.dx)) + "px";
+    pop.style.top = Math.max(4, Math.min(window.innerHeight - H - 4, e.clientY - popDrag.dy)) + "px";
+    pop.classList.remove("below", "above");
+    pop.classList.add("placed");
+  });
+  const end = () => {
+    if (!popDrag) return;
+    const moved = popDrag.moved;
+    popDrag = null;
+    dragEnded = Date.now();
+    pop.classList.remove("dragging");
+    if (!moved) return;
+    S.popAt = { x: pop.offsetLeft / window.innerWidth, y: pop.offsetTop / window.innerHeight };
+    saveSettings();
+    lastSel = Date.now();
+    toast("The menu will open here. Aa ▸ Highlight menu puts it back beside the words.", 2600);
+  };
+  g.addEventListener("pointerup", end);
+  g.addEventListener("pointercancel", end);
+}
 let lastSel = 0;
 function rigSelection() {
+  rigGrip();
   let t = 0;
   document.addEventListener("selectionchange", () => {
     if ($("reader").hidden || !B.book) return;
     clearTimeout(t);
     if (hasSel()) lastSel = Date.now();
     // while the handles are being dragged the menu waits; it comes when they stop
+    if (popDrag) return;
     if (hasSel() && POP && POP.mode === "sel") $("selpop").hidden = true;
-    t = setTimeout(() => (hasSel() ? showSelbar() : (POP && POP.mode === "sel" ? hidePop() : null)), 350);
+    t = setTimeout(() => { if (popDrag) return; hasSel() ? showSelbar() : (POP && POP.mode === "sel" && Date.now() - dragEnded > 800 ? hidePop() : null); }, 350);
   });
   view().addEventListener("scroll", () => { if (POP && POP.mode === "mark") hidePop(); else if (POP) showSelbar(); }, { passive: true });
 }
@@ -1427,11 +1480,30 @@ function lookSheet() {
     box.append(fr);
     seg("Alignment", [["justify", "Justified"], ["left", "Left"]], S.align, keep((v) => { S.align = v; }));
     seg("Line spacing", [[1.35, "Close"], [1.55, "Normal"], [1.8, "Wide"]], S.lh, keep((v) => { S.lh = v; }));
-    seg("Margins", [[3, "Narrow"], [6, "Normal"], [11, "Wide"]], S.margin, keep((v) => { S.margin = v; }));
+    // (1.3.5) margins set by hand: a slider for the sides and one for top and bottom; the text follows as you move them
+    const slider = (label, min, max, step, value, unit, set) => {
+      const row = el("div", "row");
+      row.append(el("label", "", label));
+      const inp = el("input");
+      inp.type = "range"; inp.min = min; inp.max = max; inp.step = step; inp.value = value;
+      inp.className = "slider";
+      const out = el("span", "val", value + unit);
+      let t = 0;
+      inp.oninput = () => { out.textContent = inp.value + unit; clearTimeout(t); t = setTimeout(() => set(Number(inp.value)), 60); };
+      row.append(inp, out);
+      box.append(row);
+    };
+    slider("Side margins", 0, 20, 0.5, S.margin, "%", keep((v) => { S.margin = v; }));
+    slider("Top and bottom", 0, 90, 2, S.vmargin ?? 22, " px", keep((v) => { S.vmargin = v; }));
+    seg("Margin presets", [[3, "Narrow"], [6, "Normal"], [11, "Wide"]], [3, 6, 11].includes(S.margin) ? S.margin : null, keep((v) => { S.margin = v; S.vmargin = 22; }));
     seg("Page width", [["narrow", "Narrow"], ["medium", "Medium"], ["wide", "Wide"], ["full", "Full"]], S.width, keep((v) => { S.width = v; }));
     seg("Two pages", [[true, "Side by side"], [false, "One page"]], S.spread, keep((v) => { S.spread = v; }));
     box.append(el("div", "hint", "Page width sets the longest line, about 55, 65 or 80 letters. Two pages side by side show on a tablet held sideways."));
     seg("Reading", [["paged", "Pages"], ["scroll", "Scrolling"]], S.mode, (v) => setMode(v));
+    seg("Highlight menu", [["beside", "Beside the words"], ["placed", S.popAt ? "Where I put it" : "Where I put it (drag its grip)"]], S.popAt ? "placed" : "beside",
+      (v) => { if (v === "beside") S.popAt = null; else if (!S.popAt) toast("Choose some words, then drag the menu by the bar along its top to where you want it.", 3200); saveSettings(); lookSheet(); });
+    if (!S.popAt) seg("Menu distance", [[28, "Close"], [56, "Further"], [90, "Far"]], S.popGap || 56, (v) => { S.popGap = v; saveSettings(); lookSheet(); });
+    seg("Screen turns", [["auto", "With the tablet"], ["portrait", "Upright"], ["landscape", "Sideways"]], S.orient || "auto", (v) => { S.orient = v; saveSettings(); holdOrientation(true); });
     seg("Page arrows", [["auto", "With a mouse"], ["on", "Always"], ["off", "Never"]], S.arrows, (v) => { const at = held(); S.arrows = v; saveSettings(); applyLook(); layout(); if (at) goTo(at.entry, at.line, at.pos, false); lookSheet(); });
     const hl = el("div", "row");
     hl.append(el("label", "", "Highlight"));
@@ -1486,6 +1558,24 @@ function nameSheet() {
     row.append(ok);
     box.append(row);
   });
+}
+// (1.3.5) the screen held upright or sideways while reading (Aa ▸ Screen turns), or turning with the tablet
+async function holdOrientation(asked) {
+  const so = screen.orientation;
+  try {
+    if (!S.orient || S.orient === "auto") { if (so && so.unlock) so.unlock(); return; }
+    if (!so || !so.lock) throw new Error("no lock");
+    try { await so.lock(S.orient); }
+    catch (e) {
+      // a browser tab may hold it only full screen: so full screen, then held (installed to the home screen, it needs neither)
+      if (!asked || document.fullscreenElement || !document.documentElement.requestFullscreen) throw e;
+      await document.documentElement.requestFullscreen({ navigationUI: "hide" });
+      await so.lock(S.orient);
+      toast("Full screen, held " + (S.orient === "portrait" ? "upright" : "sideways") + ". Installed to the home screen, Ross Reader holds it without going full screen.", 3600);
+    }
+  } catch (e) {
+    if (asked) toast("This browser won't hold the screen that way. Install Ross Reader to the home screen (browser menu ▸ Add to Home screen) and open it from there, or use the tablet's own rotation lock.", 5000);
+  }
 }
 function aboutSheet() {
   sheet((box) => {
