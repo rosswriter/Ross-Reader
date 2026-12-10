@@ -6,7 +6,7 @@ import { readWord, readMarkdown } from "./docs.js";
 import * as wordio from "./wordio.js";
 import * as md from "./md.js";
 
-export const VERSION = "1.3.2";
+export const VERSION = "1.3.3";
 const $ = (id) => document.getElementById(id);
 const OBJ = md.OBJ || "￼";
 const NOTE_TOKEN = /([fe]-?\d+)/;
@@ -47,7 +47,7 @@ const dbAll = (s) => tx(s, "readonly", (o) => o.getAll());
 if (navigator.storage && navigator.storage.persist) navigator.storage.persist().catch(() => {});
 
 const S = { theme: "light", font: "Caladea", size: 19, lh: 1.55, margin: 6, align: "justify", mode: "paged", hl: "lightGray",
-  awake: true, author: "", panelW: 340, width: "full", spread: true };
+  awake: true, author: "", panelW: 340, width: "full", spread: true, arrows: "auto" };
 const MEASURE = { narrow: 25, medium: 30, wide: 37 };   // the longest line (em): about 55, 65 and 80 letters
 async function loadSettings() {
   try { Object.assign(S, (await dbGet("kv", "settings")) || {}); } catch (e) { /* defaults */ }
@@ -76,6 +76,8 @@ function applyLook() {
   r.setProperty("--align", S.align);
   r.setProperty("--font", `"${S.font}", Cambria, Georgia, serif`);
   r.setProperty("--panel-w", S.panelW + "px");
+  const rd = $("reader");
+  if (rd) { rd.classList.toggle("arrows-on", S.arrows === "on"); rd.classList.toggle("arrows-off", S.arrows === "off"); }
   const meta = document.querySelector('meta[name="theme-color"]');
   if (meta) meta.content = S.theme === "dark" ? "#202225" : S.theme === "sepia" ? "#ebe1c9" : "#f3efe6";
 }
@@ -254,7 +256,7 @@ async function openBook(id) {
   if (rec.kind === "pdf") return openPdf(rec, file);
   $("pdfbox").hidden = true;
   $("pages").hidden = false;
-  for (const b of ["b-panel", "b-search", "b-mark", "b-look"]) $(b).hidden = false;
+  for (const b of ["b-panel", "b-search", "b-mark", "b-look", "pg-prev", "pg-next"]) $(b).hidden = false;
   $("foot").hidden = false;
   let book;
   try { book = await loadBook(rec.kind || "epub", file); } catch (e) { toast("That file couldn't be read: " + ((e && e.message) || e), 4000); showLibrary(); return; }
@@ -482,8 +484,10 @@ function setMode(mode, quiet) {
 // two pages side by side: on a wide screen held sideways (a tablet in landscape), when chosen
 const spread = () => S.mode === "paged" && S.spread && view().clientWidth >= 880 && view().clientWidth > view().clientHeight * 1.15;
 // the page's margin: the one chosen, or more, so a line is no longer than the page width chosen
+// the page arrows showing (a mouse, or chosen): the margin leaves them room, clear of the words
+const arrowsShown = () => S.arrows === "on" || (S.arrows !== "off" && matchMedia("(hover: hover) and (pointer: fine)").matches);
 function padFor(w) {
-  const pad = Math.max(18, w * S.margin / 100);
+  const pad = Math.max(arrowsShown() ? 58 : 18, w * S.margin / 100);
   const em = MEASURE[S.width];
   if (!em) return pad;
   return Math.max(pad, (w - em * S.size) / 2);
@@ -746,6 +750,22 @@ function rigTouch() {
     if (x > w * 0.3 && x < w * 0.7) $("reader").classList.toggle("bars-off");
   });
   view().addEventListener("wheel", letGo, { passive: true });
+  // (1.3.3) the mouse wheel (or a touchpad): in pages, one page a notch, down or right for the next; scrolling scrolls
+  let wheelSum = 0, wheelAt = 0, wheelLast = 0;
+  v.addEventListener("wheel", (e) => {
+    if (S.mode !== "paged" || !B.book || e.ctrlKey) return;
+    e.preventDefault();
+    const d = Math.abs(e.deltaY) >= Math.abs(e.deltaX) ? e.deltaY : e.deltaX;
+    const now = Date.now();
+    if (now - wheelLast > 250) wheelSum = 0;   // a new turn of the wheel
+    wheelLast = now;
+    wheelSum += e.deltaMode === 1 ? d * 30 : d;
+    if (Math.abs(wheelSum) < 40 || now - wheelAt < 320) return;
+    wheelAt = now;
+    const dir = wheelSum;
+    wheelSum = 0;
+    if (dir > 0) next(); else prev();
+  }, { passive: false });
   view().addEventListener("scroll", () => { if (S.mode === "scroll") afterMove(); }, { passive: true });
   window.addEventListener("resize", () => {
     if (!B.book) return;
@@ -756,7 +776,10 @@ function rigTouch() {
   document.addEventListener("keydown", (e) => {
     if ($("reader").hidden || /^(INPUT|TEXTAREA|SELECT)$/.test(document.activeElement.tagName)) return;
     if (B.rec && B.rec.kind === "pdf") return;
-    if (["ArrowRight", "PageDown", " "].includes(e.key) && !e.ctrlKey) { e.preventDefault(); next(); }
+    if (S.mode === "scroll" && (e.key === "ArrowDown" || e.key === "ArrowUp")) { e.preventDefault(); view().scrollBy({ top: e.key === "ArrowDown" ? 60 : -60 }); }
+    else if (S.mode === "paged" && e.key === "ArrowDown") { e.preventDefault(); next(); }
+    else if (S.mode === "paged" && e.key === "ArrowUp") { e.preventDefault(); prev(); }
+    else if (["ArrowRight", "PageDown", " "].includes(e.key) && !e.ctrlKey) { e.preventDefault(); next(); }
     else if (["ArrowLeft", "PageUp"].includes(e.key) && !e.ctrlKey) { e.preventDefault(); prev(); }
     else if (e.key === "Escape") { if (!$("sheet").hidden) closeSheet(); else if (!$("panel").hidden) togglePanel(false); }
     else if ((e.ctrlKey || e.metaKey) && e.key.toLowerCase() === "f") { e.preventDefault(); togglePanel(true, "find"); }
@@ -1409,6 +1432,7 @@ function lookSheet() {
     seg("Two pages", [[true, "Side by side"], [false, "One page"]], S.spread, keep((v) => { S.spread = v; }));
     box.append(el("div", "hint", "Page width sets the longest line, about 55, 65 or 80 letters. Two pages side by side show on a tablet held sideways."));
     seg("Reading", [["paged", "Pages"], ["scroll", "Scrolling"]], S.mode, (v) => setMode(v));
+    seg("Page arrows", [["auto", "With a mouse"], ["on", "Always"], ["off", "Never"]], S.arrows, (v) => { const at = held(); S.arrows = v; saveSettings(); applyLook(); layout(); if (at) goTo(at.entry, at.line, at.pos, false); lookSheet(); });
     const hl = el("div", "row");
     hl.append(el("label", "", "Highlight"));
     const sw = el("div", "swatches");
@@ -1468,14 +1492,14 @@ function aboutSheet() {
     sheetHead(box, "Ross Reader " + VERSION);
     box.append(el("p", "", "A reader for e-books (EPUB), PDFs, Word files and Markdown. Your books, your place in each, and your highlights, comments and bookmarks are kept on this device and work offline."));
     box.append(el("p", "", "Tap the outer margin at the left or right, or swipe, to turn the page (taps on the words never turn it); tap the middle to hide the bars. Pinch the text, or Aa, to change its size: it rewraps to the screen. Choose words: a menu opens beside them. Tap a colour to highlight (your colour is remembered), or Comment, Copy, Share, Print, Read Aloud, and Save under More. Tap a highlight for the same menu."));
-    box.append(el("p", "", "Keys: ← → turn pages · Ctrl+F find · Ctrl+B bookmark · Ctrl+ + / − text size · Esc close."));
+    box.append(el("p", "", "Mouse wheel: turns the pages, or scrolls when scrolling. Arrows ‹ › at the sides with a mouse (Aa ▸ Page arrows). Keys: ← → ↑ ↓ turn pages · Ctrl+F find · Ctrl+B bookmark · Ctrl+ + / − text size · Esc close."));
   });
 }
 
 // ------------------------------------------------------------------ PDFs: RW-Draft's PDF reader
 async function openPdf(rec, file) {
   $("pages").hidden = true;
-  for (const b of ["b-panel", "b-search", "b-mark", "b-look"]) $(b).hidden = true;
+  for (const b of ["b-panel", "b-search", "b-mark", "b-look", "pg-prev", "pg-next"]) $(b).hidden = true;
   $("foot").hidden = true;
   const box = $("pdfbox");
   box.hidden = false;
@@ -1515,6 +1539,10 @@ async function start() {
   $("find-go").onclick = () => find($("find-q").value);
   $("find-q").onkeydown = (e) => { if (e.key === "Enter") find($("find-q").value); };
   $("b-mark").onclick = () => toggleBookmark();
+  for (const [id, fn] of [["pg-prev", () => prev()], ["pg-next", () => next()]]) {
+    $(id).onclick = (e) => { e.stopPropagation(); fn(); };
+    $(id).onmousedown = (e) => e.preventDefault();
+  }
   $("b-look").onclick = () => ($("sheet").hidden ? lookSheet() : closeSheet());
   $("b-more").onclick = () => moreSheet();
   $("speak-stop").onclick = stopSpeaking;

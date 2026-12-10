@@ -9,6 +9,7 @@ On a phone or tablet, use the browser's menu and choose *Add to Home screen* or 
 ## Reading
 
 - **Turning pages:** tap the outer margin at the left or right, or slide the page left or right with your finger: it follows your finger and turns when you let go (a short slide springs back). Ross Reader can also show the book as one continuous scroll instead (Aa ▸ Reading).
+- **With a mouse:** the wheel turns the pages (or scrolls, when scrolling), and faint ‹ › arrows at the sides go back and forward a page. Aa ▸ Page arrows shows them with a mouse only (the usual), always, or never. The arrow keys turn pages too.
 - **Text size:** pinch the text, or use Aa ▸ A− / A+. The text rewraps to the screen, and you stay where you were.
 - **Aa** also sets:
   - the typeface (Cambria-style Caladea, Literata, Garamond, Lora, Georgia, Inter);
