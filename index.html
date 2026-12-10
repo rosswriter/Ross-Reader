@@ -8,7 +8,7 @@
 <link rel="manifest" href="manifest.webmanifest">
 <link rel="icon" href="icons/icon-192.png">
 <link rel="apple-touch-icon" href="icons/icon-192.png">
-<link rel="stylesheet" href="css/reader.css?v=1.1.0">
+<link rel="stylesheet" href="css/reader.css?v=1.2.0">
 <link rel="stylesheet" href="css/pdf.css?v=1.0.0">
 </head>
 <body class="light">
@@ -71,16 +71,11 @@
       <div id="progress"><div id="progress-fill"></div></div>
       <div id="status"><span id="st-chapter"></span><span id="st-pct"></span></div>
     </footer>
-    <footer id="selbar" hidden>
-      <div class="swatches" id="sel-colours"></div>
-      <button id="sel-note">Comment</button>
-      <button id="sel-copy">Copy</button>
-      <button id="sel-share">Share / Email</button>
-      <button id="sel-print">Print</button>
-      <button id="sel-save">Save</button>
-      <button id="sel-speak">Read Aloud</button>
-      <button id="sel-off" hidden>Remove Highlight</button>
-    </footer>
+    <div id="selpop" hidden role="toolbar" aria-label="Chosen words">
+      <div class="dots" id="sel-colours"></div>
+      <div class="acts" id="sel-acts"></div>
+      <div class="acts more" id="sel-more" hidden></div>
+    </div>
     <!-- docked sheets: text and page, more, a footnote, a comment -->
     <div id="sheet" hidden><div class="sheet-in" id="sheet-in"></div></div>
     <div id="speakbar" hidden><span>Reading aloud…</span><button id="speak-pause">Pause</button><button id="speak-stop">Stop</button></div>
@@ -89,6 +84,6 @@
   <div id="toast" hidden></div>
   <div id="printarea" aria-hidden="true"></div>
 </div>
-<script type="module" src="js/reader.js?v=1.1.0"></script>
+<script type="module" src="js/reader.js?v=1.2.0"></script>
 </body>
 </html>

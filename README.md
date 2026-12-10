@@ -8,7 +8,7 @@ On a phone or tablet, use the browser's menu and choose *Add to Home screen* or 
 
 ## Reading
 
-- **Turning pages:** tap the left or right edge of the screen, or swipe. Ross Reader can also show the book as one continuous scroll instead (Aa ▸ Reading).
+- **Turning pages:** tap the outer margin at the left or right, or swipe; the page slides across. Ross Reader can also show the book as one continuous scroll instead (Aa ▸ Reading).
 - **Text size:** pinch the text, or use Aa ▸ A− / A+. The text rewraps to the screen, and you stay where you were.
 - **Aa** also sets:
   - the typeface (Cambria-style Caladea, Literata, Garamond, Lora, Georgia, Inter);
@@ -26,17 +26,12 @@ On a phone or tablet, use the browser's menu and choose *Add to Home screen* or 
 
 ## Marking
 
-Choose words in the text. A bar appears at the foot with:
+Choose words in the text and a menu opens right beside them, as in ReadEra:
 
-- **Colour swatches:** highlight in that colour. Ross Reader remembers the colour you last chose.
-- **Comment**
-- **Copy**
-- **Share / Email**, as text in the message or as a file attached.
-- **Print** the passage.
-- **Save** the passage as a text file.
-- **Read Aloud** from there.
+- **Colours along the top:** one tap highlights in that colour, and Ross Reader remembers it as your colour.
+- **Comment** first below them, then **Copy**, **Share** (as text in the message or as a file attached), **Print**, **Read** aloud from there, and **More** (Save the passage as a text file).
 
-Tap a highlight to change its colour, comment on it, share it or remove it. The bookmark button (🔖) marks the page.
+Tap a highlight and the same menu opens for it: change its colour, add or edit its comment, Copy, Share, Read, or Remove it. The bookmark button (🔖) marks the page.
 
 The panel (☰) has four tabs: **Contents**, **Bookmarks**, **Highlights** and **Find**. Under Highlights:
 

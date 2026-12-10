@@ -6,7 +6,7 @@ import { readWord, readMarkdown } from "./docs.js";
 import * as wordio from "./wordio.js";
 import * as md from "./md.js";
 
-export const VERSION = "1.1.0";
+export const VERSION = "1.2.0";
 const $ = (id) => document.getElementById(id);
 const OBJ = md.OBJ || "￼";
 const NOTE_TOKEN = /([fe]-?\d+)/;
@@ -311,7 +311,7 @@ function closeBook() {
   $("panel").hidden = true;
   $("panel-grip").hidden = true;
   closeSheet();
-  hideSelbar();
+  hidePop();
   wakeOff();
   if (window.CSS && CSS.highlights) CSS.highlights.clear();
 }
@@ -516,18 +516,27 @@ function countPages() {
   B.pages = Math.max(1, Math.ceil(($("book").scrollWidth - 4) / w));
   return B.pages;
 }
-function showPage(n) {
+function showPage(n, slide) {
   const w = view().clientWidth;
+  const book = $("book");
   B.page = Math.max(0, Math.min(n, B.pages - 1));
-  $("book").style.transform = `translateX(${-B.page * w}px)`;
-  afterMove();
+  clearTimeout(showPage.t);
+  book.classList.toggle("turning", !!slide);
+  book.style.transform = `translateX(${-B.page * w}px)`;
+  // the place is read when the page has stopped moving
+  if (slide) showPage.t = setTimeout(() => { book.classList.remove("turning"); afterMove(); }, 280);
+  else afterMove();
 }
+// a new chapter: it comes in gently
+function fadeIn() { const b = $("book"); b.classList.remove("fade"); void b.offsetWidth; b.classList.add("fade"); setTimeout(() => b.classList.remove("fade"), 320); }
 // go to a chapter's paragraph (and letter)
 function goTo(entry, line = 0, pos = 0, remember = true) {
   if (!entry) return;
   const secId = entry;
   if (S.mode === "paged") {
     showSection(secId);
+    clearTimeout(showPage.t);
+    $("book").classList.remove("turning");
     $("book").style.transform = "translateX(0)";
     countPages();
     const ln = lineEls(secId)[line];
@@ -557,17 +566,19 @@ function goTo(entry, line = 0, pos = 0, remember = true) {
 function next() {
   letGo();
   if (S.mode === "scroll") { view().scrollBy({ top: view().clientHeight * 0.9, behavior: "smooth" }); return; }
-  if (B.page < B.pages - 1) return showPage(B.page + 1);
+  hidePop();
+  if (B.page < B.pages - 1) return showPage(B.page + 1, true);
   const i = B.entries.findIndex((e) => e.id === B.sec);
-  if (i >= 0 && i < B.entries.length - 1) { showSection(B.entries[i + 1].id); $("book").style.transform = "translateX(0)"; countPages(); showPage(0); }
+  if (i >= 0 && i < B.entries.length - 1) { $("book").classList.remove("turning"); showSection(B.entries[i + 1].id); $("book").style.transform = "translateX(0)"; countPages(); showPage(0); fadeIn(); }
   else toast("The end of the book.");
 }
 function prev() {
   letGo();
   if (S.mode === "scroll") { view().scrollBy({ top: -view().clientHeight * 0.9, behavior: "smooth" }); return; }
-  if (B.page > 0) return showPage(B.page - 1);
+  hidePop();
+  if (B.page > 0) return showPage(B.page - 1, true);
   const i = B.entries.findIndex((e) => e.id === B.sec);
-  if (i > 0) { showSection(B.entries[i - 1].id); $("book").style.transform = "translateX(0)"; countPages(); showPage(B.pages - 1); }
+  if (i > 0) { $("book").classList.remove("turning"); showSection(B.entries[i - 1].id); $("book").style.transform = "translateX(0)"; countPages(); showPage(B.pages - 1); fadeIn(); }
 }
 // where you are: the first words on the page (or at the top of the screen)
 function anchor() {
@@ -692,12 +703,13 @@ function rigTouch() {
   }, { passive: true });
   // a tap in the middle: the bars hidden or shown; on a footnote mark: the note; on a highlight: what to do with it
   v.addEventListener("click", (e) => {
-    if (hasSel() || Date.now() - lastSel < 500) return;  // a tap that only lets go of chosen words doesn't turn the page
+    if (hasSel() || Date.now() - lastSel < 500) return;
+    if (!$("selpop").hidden) { hidePop(); return; }  // a tap off the menu just closes it  // a tap that only lets go of chosen words doesn't turn the page
     const fn = e.target.closest && e.target.closest("sup.fn");
     if (fn) { showFootnote(fn); return; }
     if (e.target.closest && e.target.closest("a")) return;
     const m = markAt(e.clientX, e.clientY);
-    if (m) { markSheet(m); return; }
+    if (m) { markPop(m); return; }
     const w = v.clientWidth, x = e.clientX - v.getBoundingClientRect().left;
     // the page turns only for a tap in the margin beside the text, never on the words themselves
     if (S.mode === "paged" && x < edgeZone()) { prev(); return; }
@@ -807,8 +819,7 @@ function markAt(x, y) {
   const pos = offsetIn(ln, r.startContainer, r.startOffset);
   return marks().find((m) => m.kind === "hl" && m.entry === entry && m.line === line && pos >= m.start && pos <= m.end) || null;
 }
-async function highlight(colour) {
-  const parts = chosen();
+async function highlight(colour, parts = chosen()) {
   if (!parts) { toast("Choose the words first."); return; }
   if (colour) { S.hl = colour; saveSettings(); }
   colour = colour || S.hl;
@@ -821,7 +832,7 @@ async function highlight(colour) {
       words: p.words, colour, text: "", date: new Date().toISOString(), ...(group ? { group } : {}) });
   }
   window.getSelection().removeAllRanges();
-  hideSelbar();
+  hidePop();
   paintMarks();
   await saveMarks();
   refreshPanel();
@@ -853,7 +864,7 @@ function commentSheet(m, parts) {
           words: p.words, colour: null, text, author: S.author || "", date: new Date().toISOString() });
       }
       window.getSelection().removeAllRanges();
-      hideSelbar();
+      hidePop();
       closeSheet();
       paintMarks();
       await saveMarks();
@@ -863,39 +874,6 @@ function commentSheet(m, parts) {
     row.append(save);
     box.append(row);
     setTimeout(() => ta.focus(), 50);
-  });
-}
-// a highlight tapped: its colour, its comment, copy, or off
-function markSheet(m) {
-  sheet((box) => {
-    sheetHead(box, "Highlight");
-    box.append(el("div", "quote", "“" + m.words.slice(0, 300) + "”"));
-    if (m.text) box.append(el("p", "", (m.author && m.author !== S.author ? m.author + ": " : "") + m.text));
-    const sw = el("div", "swatches");
-    for (const [c, label] of COLOURS) {
-      const b = el("button", "sw" + (m.colour === c ? " chosen" : ""));
-      b.style.background = `var(--hl-${c})`;
-      b.title = label;
-      b.onclick = async () => { const grp = m.group ? marks().filter((x) => x.group === m.group) : [m]; for (const x of grp) x.colour = c; S.hl = c; saveSettings(); closeSheet(); paintMarks(); await saveMarks(); refreshPanel(); };
-      sw.append(b);
-    }
-    box.append(sw);
-    const row = el("div", "row");
-    const cm = el("button", "", m.text ? "Edit Comment" : "Comment");
-    cm.onclick = () => commentSheet(m);
-    const cp = el("button", "", "Copy");
-    cp.onclick = async () => { try { await navigator.clipboard.writeText(m.words); toast("Copied."); } catch (e) { toast("Copying isn't allowed here."); } };
-    const sh = el("button", "", "Share / Email");
-    sh.onclick = () => giveText("“" + m.words + "”" + (m.text ? "\n\n" + m.text : "") + "\n\n— " + (B.rec.title || "") + ", " + (m.title || ""), B.rec.title || "Ross Reader");
-    const off = el("button", "", "Remove Highlight");
-    off.onclick = async () => {
-      const grp = m.group ? marks().filter((x) => x.group === m.group) : [m];
-      for (const x of grp) x.colour = null;
-      B.rec.marks = marks().filter((x) => x.kind !== "hl" || x.colour || x.text);
-      closeSheet(); paintMarks(); await saveMarks(); refreshPanel();
-    };
-    row.append(cm, cp, sh, off);
-    box.append(row);
   });
 }
 function bookmarksHere() {
@@ -933,24 +911,100 @@ async function toggleBookmark() {
   refreshPanel();
 }
 
-// ------------------------------------------------------------------ the selection: the bar at the foot
+// ------------------------------------------------------------------ the menu beside the chosen words (as ReadEra)
+// colours on top: one tap highlights (and that colour is remembered); Comment first below, then Copy, Share, Print,
+// Read Aloud, and More (Save). A highlight tapped brings the same menu: its colour, its comment, Copy, Share, Remove.
+let POP = null;
+const ICON = { comment: "✎", copy: "⧉", share: "↗", print: "⎙", read: "🔊", more: "⋯", save: "⤓", remove: "🗑", clear: "✕" };
 function showSelbar() {
   const parts = chosen();
-  if (!parts) { hideSelbar(); return; }
-  $("selbar").hidden = false;
-  $("foot").hidden = true;
-  const box = $("sel-colours");
-  box.textContent = "";
-  for (const [c, label] of COLOURS) {
-    const b = el("button", "sw" + (S.hl === c ? " chosen" : ""));
-    b.style.background = `var(--hl-${c})`;
-    b.title = "Highlight: " + label + (S.hl === c ? " (your colour)" : "");
-    b.onmousedown = (e) => e.preventDefault();
-    b.onclick = () => highlight(c);
-    box.append(b);
-  }
+  if (!parts) { if (POP && POP.mode === "sel") hidePop(); return; }
+  const r = window.getSelection().getRangeAt(0);
+  buildPop({ mode: "sel", parts, text: selectedText().trim() }, [...r.getClientRects()]);
 }
-function hideSelbar() { $("selbar").hidden = true; if (B.rec && B.rec.kind !== "pdf") $("foot").hidden = false; }
+function markPop(m) {
+  const r = rangeOf(m);
+  buildPop({ mode: "mark", m }, r ? [...r.getClientRects()] : []);
+}
+function hidePop() { POP = null; const p = $("selpop"); if (p) { p.hidden = true; $("sel-more").hidden = true; } }
+function buildPop(st, rects) {
+  POP = st;
+  const pop = $("selpop");
+  const dots = $("sel-colours"), acts = $("sel-acts"), more = $("sel-more");
+  dots.textContent = ""; acts.textContent = ""; more.textContent = ""; more.hidden = true;
+  const group = st.mode === "mark" ? (st.m.group ? marks().filter((x) => x.group === st.m.group) : [st.m]) : null;
+  const now = st.mode === "mark" ? st.m.colour : S.hl;
+  for (const [c, label] of COLOURS) {
+    const b = el("button", now === c ? "chosen" : "");
+    b.style.background = `var(--hl-${c})`;
+    b.title = (st.mode === "mark" ? "Change to " : "Highlight: ") + label;
+    b.setAttribute("aria-label", b.title);
+    b.onclick = async () => {
+      if (st.mode === "sel") return highlight(c, st.parts);
+      for (const x of group) x.colour = c;
+      S.hl = c; saveSettings();
+      hidePop(); paintMarks(); await saveMarks(); refreshPanel();
+    };
+    dots.append(b);
+  }
+  dots.append(el("span", "hintx", st.mode === "mark" ? "tap a colour\nto change it" : "tap a colour\nto highlight"));
+  dots.lastChild.style.whiteSpace = "pre";
+  const act = (box, key, label, fn, first) => {
+    const b = el("button", first ? "first" : "");
+    b.append(el("i", "", ICON[key]), el("span", "", label));
+    b.onclick = fn;
+    box.append(b);
+  };
+  const words = st.mode === "sel" ? st.text : st.m.words;
+  const source = () => sourceOf(st.mode === "sel" ? st.parts[0].entry : st.m.entry);
+  const copy = async () => { try { await navigator.clipboard.writeText(words); toast("Copied."); } catch (e) { document.execCommand("copy"); toast("Copied."); } hidePop(); };
+  if (st.mode === "sel") {
+    act(acts, "comment", "Comment", () => { hidePop(); commentSheet(null, st.parts); }, true);
+    act(acts, "copy", "Copy", copy);
+    act(acts, "share", "Share", () => { hidePop(); sharePassage(words, source()); });
+    act(acts, "print", "Print", () => { hidePop(); printPassage(words, source()); });
+    act(acts, "read", "Read", () => { window.getSelection().removeAllRanges(); hidePop(); speakFrom(st.parts[0].entry, st.parts[0].line); });
+    act(acts, "more", "More", () => { more.hidden = !more.hidden; place(pop, rects); });
+    act(more, "save", "Save", () => { hidePop(); savePassage(words, source()); });
+    act(more, "clear", "Close", () => { window.getSelection().removeAllRanges(); hidePop(); });
+  } else {
+    const m = st.m;
+    act(acts, "comment", m.text ? "Comment" : "Comment", () => { hidePop(); commentSheet(m); }, true);
+    act(acts, "copy", "Copy", copy);
+    act(acts, "share", "Share", () => { hidePop(); giveText("“" + m.words + "”" + (m.text ? "\n\n" + m.text : "") + "\n\n— " + source(), B.rec.title || "Ross Reader"); });
+    act(acts, "read", "Read", () => { hidePop(); speakFrom(m.entry, m.line); });
+    act(acts, "remove", "Remove", async () => {
+      for (const x of group) x.colour = null;
+      B.rec.marks = marks().filter((x) => x.kind !== "hl" || x.colour || x.text);
+      hidePop(); paintMarks(); await saveMarks(); refreshPanel();
+      toast(m.text ? "Highlight removed; the comment stays." : "Highlight removed.", 1400);
+    });
+  }
+  for (const b of pop.querySelectorAll("button")) { b.onmousedown = (e) => e.preventDefault(); }
+  pop.hidden = false;
+  place(pop, rects);
+}
+// below the words (the phone's own Copy menu sits above them); above them when there's no room below; never over them
+function place(pop, rects) {
+  rects = rects.filter((r) => r.width > 0 && r.height > 0);
+  const vr = view().getBoundingClientRect();
+  const W = pop.offsetWidth, H = pop.offsetHeight;
+  let top, cx, below = true;
+  if (!rects.length) { top = vr.bottom - H - 12; cx = vr.left + vr.width / 2; }
+  else {
+    const t = Math.min(...rects.map((r) => r.top)), b = Math.max(...rects.map((r) => r.bottom));
+    const last = rects[rects.length - 1], first = rects[0];
+    if (b + 14 + H <= vr.bottom - 4) { top = b + 14; cx = (last.left + last.right) / 2; }
+    else if (t - 14 - H >= vr.top + 4) { top = t - 14 - H; cx = (first.left + first.right) / 2; below = false; }
+    else { top = Math.max(vr.top + 4, vr.bottom - H - 8); cx = (last.left + last.right) / 2; }
+  }
+  const left = Math.max(8, Math.min(window.innerWidth - W - 8, cx - W / 2));
+  pop.style.left = left + "px";
+  pop.style.top = top + "px";
+  pop.style.setProperty("--arrow", Math.max(18, Math.min(W - 18, cx - left)) + "px");
+  pop.classList.toggle("below", below);
+  pop.classList.toggle("above", !below);
+}
 let lastSel = 0;
 function rigSelection() {
   let t = 0;
@@ -958,42 +1012,33 @@ function rigSelection() {
     if ($("reader").hidden || !B.book) return;
     clearTimeout(t);
     if (hasSel()) lastSel = Date.now();
-    t = setTimeout(() => (hasSel() ? showSelbar() : hideSelbar()), 120);
+    // while the handles are being dragged the menu waits; it comes when they stop
+    if (hasSel() && POP && POP.mode === "sel") $("selpop").hidden = true;
+    t = setTimeout(() => (hasSel() ? showSelbar() : (POP && POP.mode === "sel" ? hidePop() : null)), 350);
   });
-  for (const id of ["sel-note", "sel-copy", "sel-share", "sel-print", "sel-save", "sel-speak"]) $(id).onmousedown = (e) => e.preventDefault();
-  $("sel-off").onclick = () => { window.getSelection().removeAllRanges(); hideSelbar(); };
-  $("sel-note").onclick = () => { const p = chosen(); if (p) commentSheet(null, p); };
-  $("sel-copy").onclick = async () => { try { await navigator.clipboard.writeText(selectedText()); toast("Copied."); } catch (e) { document.execCommand("copy"); toast("Copied."); } };
-  $("sel-share").onclick = () => shareSelection();
-  $("sel-print").onclick = () => printSelection();
-  $("sel-save").onclick = () => saveSelection();
-  $("sel-speak").onclick = () => { const p = chosen(); window.getSelection().removeAllRanges(); hideSelbar(); if (p) speakFrom(p[0].entry, p[0].line); };
+  view().addEventListener("scroll", () => { if (POP && POP.mode === "mark") hidePop(); else if (POP) showSelbar(); }, { passive: true });
 }
-function selSource() {
-  const p = chosen();
-  const e = p ? entryOf(p[0].entry) : null;
+function sourceOf(entry) {
+  const e = entryOf(entry);
   return (B.rec.title || "") + (B.rec.author ? ", by " + B.rec.author : "") + (e ? " — " + e.title : "");
 }
-async function shareSelection() {
-  const text = selectedText().trim();
+async function sharePassage(text, source) {
   if (!text) return;
   const v = await ask("Share or Email", "Send the words chosen as text in the message, or as a file attached.", [["As a File", "file"], ["As Text", "text", true]]);
-  if (v === "text") giveText("“" + text + "”\n\n— " + selSource(), B.rec.title || "Ross Reader");
-  else if (v === "file") giveFile(new Blob(["“" + text + "”\n\n— " + selSource() + "\n"], { type: "text/plain" }), safeName((B.rec.title || "book") + " - passage") + ".txt");
+  if (v === "text") giveText("“" + text + "”\n\n— " + source, B.rec.title || "Ross Reader");
+  else if (v === "file") giveFile(new Blob(["“" + text + "”\n\n— " + source + "\n"], { type: "text/plain" }), safeName((B.rec.title || "book") + " - passage") + ".txt");
 }
-function printSelection() {
-  const text = selectedText().trim();
+function printPassage(text, source) {
   if (!text) return;
   const pa = $("printarea");
   pa.textContent = "";
-  pa.append(el("div", "src", selSource()));
+  pa.append(el("div", "src", source));
   for (const para of text.split(/\n+/)) pa.append(el("p", "", para));
   window.print();
 }
-function saveSelection() {
-  const text = selectedText().trim();
+function savePassage(text, source) {
   if (!text) return;
-  giveFile(new Blob(["“" + text + "”\n\n— " + selSource() + "\n"], { type: "text/plain" }), safeName((B.rec.title || "book") + " - passage") + ".txt", false);
+  giveFile(new Blob(["“" + text + "”\n\n— " + source + "\n"], { type: "text/plain" }), safeName((B.rec.title || "book") + " - passage") + ".txt", false);
 }
 
 // ------------------------------------------------------------------ footnotes: the note, without losing your page
@@ -1392,7 +1437,7 @@ function aboutSheet() {
   sheet((box) => {
     sheetHead(box, "Ross Reader " + VERSION);
     box.append(el("p", "", "A reader for e-books (EPUB), PDFs, Word files and Markdown. Your books, your place in each, and your highlights, comments and bookmarks are kept on this device and work offline."));
-    box.append(el("p", "", "Tap the outer margin at the left or right, or swipe, to turn the page (taps on the words never turn it); tap the middle to hide the bars. Pinch the text, or Aa, to change its size: it rewraps to the screen. Choose words for the highlight colours, Comment, Copy, Share or Email, Print, Save and Read Aloud."));
+    box.append(el("p", "", "Tap the outer margin at the left or right, or swipe, to turn the page (taps on the words never turn it); tap the middle to hide the bars. Pinch the text, or Aa, to change its size: it rewraps to the screen. Choose words: a menu opens beside them. Tap a colour to highlight (your colour is remembered), or Comment, Copy, Share, Print, Read Aloud, and Save under More. Tap a highlight for the same menu."));
     box.append(el("p", "", "Keys: ← → turn pages · Ctrl+F find · Ctrl+B bookmark · Ctrl+ + / − text size · Esc close."));
   });
 }

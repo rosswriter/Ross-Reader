@@ -113,9 +113,28 @@ input, select { font: inherit; color: var(--ink); background: var(--paper); bord
 #progress-fill { height: 100%; width: 0; background: var(--accent); }
 #status { display: flex; justify-content: space-between; gap: 12px; font-size: 12px; color: var(--muted); padding-top: 4px; }
 #status span:first-child { white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
-#selbar { flex: none; display: flex; flex-wrap: wrap; gap: 6px; align-items: center; padding: 8px; padding-bottom: max(8px, env(safe-area-inset-bottom));
-  background: var(--ui); border-top: 1px solid var(--line); }
-#selbar button { padding: 7px 10px; font-size: 14px; }
+/* the menu beside the chosen words (as ReadEra): colours on top, one tap highlights; Comment first below */
+#selpop { position: fixed; z-index: 20; width: min(380px, calc(100vw - 16px)); background: #2b2b2e; color: #fff; border-radius: 14px;
+  padding: 8px 8px 6px; box-shadow: 0 6px 20px rgba(0,0,0,.35); user-select: none; -webkit-user-select: none; touch-action: manipulation; }
+#selpop::after { content: ""; position: absolute; left: var(--arrow, 50%); margin-left: -9px; border: 9px solid transparent; }
+#selpop.below::after { bottom: 100%; border-bottom-color: #2b2b2e; }
+#selpop.above::after { top: 100%; border-top-color: #2b2b2e; }
+#selpop .dots { display: flex; gap: 10px; align-items: center; padding: 2px 4px 8px; border-bottom: 1px solid #45454a; }
+#selpop .dots button { width: 34px; height: 34px; border-radius: 50%; border: 2px solid transparent; padding: 0; flex: none; }
+#selpop .dots button.chosen { box-shadow: 0 0 0 3px #2b2b2e, 0 0 0 5px #fff; }
+#selpop .dots .hintx { margin-left: auto; font-size: 11px; color: #b8b8bd; line-height: 1.2; text-align: right; }
+#selpop .acts { display: flex; justify-content: space-between; padding-top: 6px; }
+#selpop .acts.more { border-top: 1px solid #45454a; margin-top: 6px; justify-content: flex-start; gap: 4px; }
+#selpop .acts button { background: none; border: none; color: #fff; display: flex; flex-direction: column; align-items: center; gap: 2px;
+  font-size: 11px; min-width: 50px; padding: 4px 2px; border-radius: 8px; }
+#selpop .acts button:active { background: #45454a; }
+#selpop .acts button i { font-style: normal; font-size: 20px; line-height: 1.1; }
+#selpop .acts button.first i { color: #ffd54f; }
+/* a page turning: the page slides */
+#reader.paged #book.turning { transition: transform .26s cubic-bezier(.25,.7,.3,1); }
+#reader.paged #book.fade { animation: rr-fade .28s ease-out; }
+@keyframes rr-fade { from { opacity: .35; } to { opacity: 1; } }
+@media (prefers-reduced-motion: reduce) { #reader.paged #book.turning { transition: none; } #reader.paged #book.fade { animation: none; } }
 .swatches { display: flex; gap: 6px; margin-right: 4px; }
 .sw { width: 30px; height: 30px; border-radius: 50%; border: 2px solid var(--line); padding: 0; }
 .sw.chosen { border: 3px solid var(--ink); }
