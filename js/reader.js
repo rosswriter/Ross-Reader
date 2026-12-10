@@ -6,7 +6,7 @@ import { readWord, readMarkdown } from "./docs.js";
 import * as wordio from "./wordio.js";
 import * as md from "./md.js";
 
-export const VERSION = "1.3.1";
+export const VERSION = "1.3.2";
 const $ = (id) => document.getElementById(id);
 const OBJ = md.OBJ || "￼";
 const NOTE_TOKEN = /([fe]-?\d+)/;
@@ -149,6 +149,7 @@ async function showLibrary() {
   const shelf = $("shelf");
   shelf.textContent = "";
   $("shelf-empty").hidden = books.length > 0;
+  $("lib-version").textContent = "Ross Reader " + VERSION;
   for (const b of books) {
     const card = el("div", "bookcard");
     const cover = el("div", "cover");
@@ -1426,7 +1427,7 @@ function lookSheet() {
 // ------------------------------------------------------------------ ⋮: more
 function moreSheet() {
   sheet((box) => {
-    sheetHead(box, "More");
+    sheetHead(box, "More  ·  Ross Reader " + VERSION);
     const m = el("div", "menu");
     const item = (label, fn, hint) => { const b = el("button", "", label); b.onclick = () => { closeSheet(); fn(); }; m.append(b); if (hint) m.append(el("div", "hint", hint)); };
     const pdf = B.rec && B.rec.kind === "pdf";
@@ -1500,7 +1501,7 @@ async function start() {
   $("lib-open").onclick = () => $("file").click();
   $("file").onchange = (e) => { const f = e.target.files[0]; e.target.value = ""; addFile(f); };
   $("notesfile").onchange = (e) => { const f = e.target.files[0]; e.target.value = ""; if (f) loadNotesFile(f); };
-  $("lib-more").onclick = () => { sheet((box) => { sheetHead(box, "Ross Reader"); const m = el("div", "menu");
+  $("lib-more").onclick = () => { sheet((box) => { sheetHead(box, "Ross Reader " + VERSION); const m = el("div", "menu");
     for (const [v, l] of [["light", "Light"], ["sepia", "Sepia"], ["dark", "Dark"]]) { const b = el("button", "", (S.theme === v ? "✓ " : "") + l); b.onclick = () => { S.theme = v; applyLook(); saveSettings(); closeSheet(); }; m.append(b); }
     const n = el("button", "", "Your Name for Comments…"); n.onclick = nameSheet; m.append(n);
     const a = el("button", "", "About Ross Reader"); a.onclick = aboutSheet; m.append(a);

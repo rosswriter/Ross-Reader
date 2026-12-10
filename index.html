@@ -8,7 +8,7 @@
 <link rel="manifest" href="manifest.webmanifest">
 <link rel="icon" href="icons/icon-192.png">
 <link rel="apple-touch-icon" href="icons/icon-192.png">
-<link rel="stylesheet" href="css/reader.css?v=1.3.1">
+<link rel="stylesheet" href="css/reader.css?v=1.3.2">
 <link rel="stylesheet" href="css/pdf.css?v=1.0.0">
 </head>
 <body class="light">
@@ -24,8 +24,9 @@
     <div id="shelf"></div>
     <div id="shelf-empty" hidden>
       <p class="big">No books yet.</p>
-      <p>Press <b>Open a Book…</b> and choose an e-book (EPUB) or a PDF on this device. It's kept here, with your place, highlights, comments and bookmarks, and works without the internet.</p>
+      <p>Press <b>Open a Book…</b> and choose an e-book (EPUB), a PDF, a Word file or a Markdown file on this device. It's kept here, with your place, highlights, comments and bookmarks, and works without the internet.</p>
     </div>
+    <div id="lib-version"></div>
     <input id="file" type="file" accept=".epub,.pdf,.docx,.md,.markdown,.txt,application/epub+zip,application/pdf,application/vnd.openxmlformats-officedocument.wordprocessingml.document,text/markdown,text/plain" hidden>
     <input id="notesfile" type="file" accept=".notes,.json,application/json" hidden>
   </section>
@@ -76,14 +77,14 @@
       <div class="acts" id="sel-acts"></div>
       <div class="acts more" id="sel-more" hidden></div>
     </div>
-    <!-- docked sheets: text and page, more, a footnote, a comment -->
-    <div id="sheet" hidden><div class="sheet-in" id="sheet-in"></div></div>
     <div id="speakbar" hidden><span>Reading aloud…</span><button id="speak-pause">Pause</button><button id="speak-stop">Stop</button></div>
   </section>
 
+  <!-- docked sheets at the foot, for the library and the book: text and page, more, a footnote, a comment -->
+  <div id="sheet" hidden><div class="sheet-in" id="sheet-in"></div></div>
   <div id="toast" hidden></div>
   <div id="printarea" aria-hidden="true"></div>
 </div>
-<script type="module" src="js/reader.js?v=1.3.1"></script>
+<script type="module" src="js/reader.js?v=1.3.2"></script>
 </body>
 </html>

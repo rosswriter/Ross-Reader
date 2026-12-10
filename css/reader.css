@@ -204,3 +204,5 @@ input, select { font: inherit; color: var(--ink); background: var(--paper); bord
 /* two pages side by side: a fold down the middle */
 #reader.spread #view::after { content: ""; position: absolute; top: 4%; bottom: 4%; left: 50%; width: 1px; background: var(--line); opacity: .6; pointer-events: none; }
 .hint { color: var(--muted); font-size: 13px; margin: 2px 0 6px; }
+
+#lib-version { text-align: center; font-size: 12px; color: var(--muted); padding: 18px 0 28px; }
