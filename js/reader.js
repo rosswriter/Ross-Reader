@@ -2,10 +2,11 @@
 // bookmarks, highlights, comments and export. The books, your place in each and your marks stay on this device
 // (IndexedDB); a book's marks can be saved as <book>.epub.notes, the file Ross Writer and RW-Draft share.
 import { readEpub } from "./epub.js";
+import { readWord, readMarkdown } from "./docs.js";
 import * as wordio from "./wordio.js";
 import * as md from "./md.js";
 
-export const VERSION = "1.0.1";
+export const VERSION = "1.1.0";
 const $ = (id) => document.getElementById(id);
 const OBJ = md.OBJ || "￼";
 const NOTE_TOKEN = /([fe]-?\d+)/;
@@ -46,7 +47,8 @@ const dbAll = (s) => tx(s, "readonly", (o) => o.getAll());
 if (navigator.storage && navigator.storage.persist) navigator.storage.persist().catch(() => {});
 
 const S = { theme: "light", font: "Caladea", size: 19, lh: 1.55, margin: 6, align: "justify", mode: "paged", hl: "yellow",
-  awake: true, author: "", panelW: 340 };
+  awake: true, author: "", panelW: 340, width: "full", spread: true };
+const MEASURE = { narrow: 25, medium: 30, wide: 37 };   // the longest line (em): about 55, 65 and 80 letters
 async function loadSettings() { try { Object.assign(S, (await dbGet("kv", "settings")) || {}); } catch (e) { /* defaults */ } }
 let settingsTimer = 0;
 function saveSettings() { clearTimeout(settingsTimer); settingsTimer = setTimeout(() => dbPut("kv", { ...S }, "settings").catch(() => {}), 300); }
@@ -149,7 +151,7 @@ async function showLibrary() {
     const cover = el("div", "cover");
     if (b.cover) { const im = el("img"); im.src = b.cover; im.alt = ""; cover.append(im); } else cover.textContent = b.title || b.name;
     card.append(cover);
-    card.append(el("span", "kind", b.kind === "pdf" ? "PDF" : "EPUB"));
+    card.append(el("span", "kind", { pdf: "PDF", docx: "WORD", md: "TEXT" }[b.kind] || "EPUB"));
     card.append(el("div", "t", b.title || b.name));
     if (b.author) card.append(el("div", "a", b.author));
     if (b.kind !== "pdf") {
@@ -177,24 +179,38 @@ async function showLibrary() {
 }
 async function addFile(file) {
   if (!file) return;
-  const kind = /\.pdf$/i.test(file.name) || file.type === "application/pdf" ? "pdf" : "epub";
+  const kind = kindOf(file);
+  if (!kind) { toast("Ross Reader opens e-books (EPUB), PDFs, Word files (.docx) and Markdown or text files.", 3500); return; }
   const id = safeName(file.name) + ":" + file.size;
   let rec = await dbGet("books", id);
   if (!rec) {
-    rec = { id, name: file.name, kind, title: file.name.replace(/\.(epub|pdf)$/i, ""), author: "", size: file.size, added: Date.now(),
+    rec = { id, name: file.name, kind, title: file.name.replace(/\.(epub|pdf|docx|md|markdown|txt)$/i, ""), author: "", size: file.size, added: Date.now(),
       opened: Date.now(), pct: 0, place: null, marks: [] };
-    if (kind === "epub") {
+    if (kind !== "pdf") {
       try {
-        const book = await readEpub(new Uint8Array(await file.arrayBuffer()));
+        const book = await loadBook(kind, file);
         rec.title = book.title || rec.title;
         rec.author = book.author || "";
         rec.cover = await coverOf(book);
-      } catch (e) { toast("That e-book couldn't be read: " + ((e && e.message) || e), 4000); return; }
+      } catch (e) { toast("That file couldn't be read: " + ((e && e.message) || e), 4000); return; }
     }
     await dbPut("files", file, id);
     await dbPut("books", rec);
   }
   openBook(id);
+}
+function kindOf(file) {
+  const n = file.name.toLowerCase();
+  if (n.endsWith(".pdf") || file.type === "application/pdf") return "pdf";
+  if (n.endsWith(".epub") || file.type === "application/epub+zip") return "epub";
+  if (n.endsWith(".docx")) return "docx";
+  if (/\.(md|markdown|txt)$/.test(n) || /^text\//.test(file.type)) return "md";
+  return null;
+}
+async function loadBook(kind, file) {
+  if (kind === "docx") return readWord(await file.arrayBuffer(), file.name);
+  if (kind === "md") return readMarkdown(await file.text(), file.name);
+  return readEpub(new Uint8Array(await file.arrayBuffer()));
 }
 // the cover: the book's own (its manifest's cover, else the first picture), made small for the shelf
 async function coverOf(book) {
@@ -236,7 +252,8 @@ async function openBook(id) {
   $("pages").hidden = false;
   for (const b of ["b-panel", "b-search", "b-mark", "b-look"]) $(b).hidden = false;
   $("foot").hidden = false;
-  const book = await readEpub(new Uint8Array(await file.arrayBuffer()));
+  let book;
+  try { book = await loadBook(rec.kind || "epub", file); } catch (e) { toast("That file couldn't be read: " + ((e && e.message) || e), 4000); showLibrary(); return; }
   B.book = book;
   // the entries, numbered as RW-Draft and Ross Writer number them (e0001… in reading order, scenes included)
   B.entries = [];
@@ -257,8 +274,31 @@ async function openBook(id) {
   const p = rec.place;
   if (p && B.entries.some((e) => e.id === p.entry)) goTo(p.entry, p.line || 0, p.pos || 0, false);
   else goTo(B.entries[0] ? B.entries[0].id : null, 0, 0, false);
+  if (book.comments && book.comments.length && !rec.wordComments) await bringInWordComments(book.comments);
   paintMarks();
   updateMarkButton();
+}
+// a Word file's own comments, the first time it's opened: comments of Ross Reader's (one per paragraph they cover)
+async function bringInWordComments(list) {
+  const at = new Map();
+  for (const e of B.entries) e.lines.forEach((ln, i) => { if (ln.src != null && !at.has(ln.src)) at.set(ln.src, [e.id, i + 1]); });
+  for (const c of list) {
+    const group = c.spans.length > 1 ? mkId() : undefined;
+    c.spans.forEach((sp, k) => {
+      const where = at.get(sp.src);
+      if (!where) return;
+      const ln = lineEls(where[0])[where[1]];
+      if (!ln) return;
+      const t = lineText(ln);
+      const start = Math.min(sp.start, t.length), end = sp.end < 0 ? t.length : Math.min(sp.end, t.length);
+      if (end <= start) return;
+      marks().push({ id: mkId(), kind: "hl", entry: where[0], title: entryOf(where[0]).title, line: where[1], start, end,
+        words: t.slice(start, end), colour: null, text: k === 0 ? c.text : "", author: c.author || "", initials: c.initials || "",
+        date: c.date || new Date().toISOString(), fromWord: true, ...(group ? { group } : {}) });
+    });
+  }
+  B.rec.wordComments = true;
+  await saveMarks();
 }
 function closeBook() {
   for (const u of B.urls) URL.revokeObjectURL(u);
@@ -297,7 +337,7 @@ function renderBook(media) {
       sec.append(p);
     });
     art.append(sec);
-    const lens = e.lines.map((ln) => (ln.runs || []).reduce((n, r) => n + (r.img ? 1 : (r.t || "").length), 0));
+    const lens = [...sec.children].slice(1).map((x) => lineText(x).length);
     B.before.set(e.id, { start: total, lens });
     total += lens.reduce((a, b) => a + b, 0) + 1;
   }
@@ -306,6 +346,24 @@ function renderBook(media) {
 function lineEl(ln, media, e, fnum) {
   const text = (ln.runs || []).map((r) => r.t || "").join("").trim();
   let p;
+  if (ln.cells) {
+    p = el("div", "tbl");
+    const tb = el("table");
+    for (const row of ln.cells) {
+      const tr = el("tr");
+      for (const cell of row) {
+        const td = el("td");
+        for (const cl of Array.isArray(cell) ? cell : [{ runs: [{ t: String(cell) }] }]) {
+          const sub = lineEl({ ...cl, kind: cl.kind && /^h/.test(cl.kind) ? null : cl.kind }, media, e, fnum);
+          td.append(sub);
+        }
+        tr.append(td);
+      }
+      tb.append(tr);
+    }
+    p.append(tb);
+    return p;
+  }
   if (/^h[1-6]$/.test(ln.kind || "")) p = el(ln.kind);
   else if (ln.code) p = el("pre");
   else {
@@ -320,7 +378,7 @@ function lineEl(ln, media, e, fnum) {
   for (const r of ln.runs || []) {
     if (r.img) {
       const im = el("img");
-      im.src = media.get(r.img) || "";
+      im.src = media.get(r.img) || (typeof r.img === "string" && /^(https?:|data:)/i.test(r.img) ? r.img : "");
       im.alt = "";
       im.loading = "lazy";
       p.append(im);
@@ -417,16 +475,29 @@ function setMode(mode, quiet) {
   layout();
   if (at) goTo(at.entry, at.line, at.pos, false);
 }
+// two pages side by side: on a wide screen held sideways (a tablet in landscape), when chosen
+const spread = () => S.mode === "paged" && S.spread && view().clientWidth >= 880 && view().clientWidth > view().clientHeight * 1.15;
+// the page's margin: the one chosen, or more, so a line is no longer than the page width chosen
+function padFor(w) {
+  const pad = Math.max(18, w * S.margin / 100);
+  const em = MEASURE[S.width];
+  if (!em) return pad;
+  return Math.max(pad, (w - em * S.size) / 2);
+}
 function layout() {
   const book = $("book");
+  const r = $("reader");
+  r.style.setProperty("--measure", MEASURE[S.width] ? MEASURE[S.width] + "em" : "100%");
+  r.classList.toggle("spread", spread());
   if (S.mode === "paged") {
     const w = view().clientWidth;
-    const pad = Math.max(18, w * S.margin / 100);
-    book.style.columnWidth = (w - 2 * pad) + "px";
+    const pw = spread() ? w / 2 : w;
+    const pad = padFor(pw);
+    book.style.columnWidth = (pw - 2 * pad) + "px";
     book.style.columnGap = (2 * pad) + "px";
     book.style.setProperty("--pad", pad + "px");
-  $("reader").style.setProperty("--edge", edgeZone() + "px");
     book.style.width = w + "px";
+    r.style.setProperty("--edge", edgeZone() + "px");
   } else {
     book.style.columnWidth = "";
     book.style.columnGap = "";
@@ -442,7 +513,7 @@ function showSection(id) {
 }
 function countPages() {
   const w = view().clientWidth;
-  B.pages = Math.max(1, Math.round($("book").scrollWidth / w));
+  B.pages = Math.max(1, Math.ceil(($("book").scrollWidth - 4) / w));
   return B.pages;
 }
 function showPage(n) {
@@ -656,8 +727,8 @@ function rigTouch() {
 // the tap-to-turn strip: the outer part of the margin, kept well clear of the text
 function edgeZone() {
   const w = view().clientWidth;
-  const pad = Math.max(18, w * S.margin / 100);
-  return Math.max(12, pad - Math.max(8, pad * 0.35));
+  const pad = padFor(spread() ? w / 2 : w);
+  return Math.max(12, pad - Math.min(40, Math.max(8, pad * 0.35)));
 }
 function zoom(step) {
   const at = held();
@@ -799,7 +870,7 @@ function markSheet(m) {
   sheet((box) => {
     sheetHead(box, "Highlight");
     box.append(el("div", "quote", "“" + m.words.slice(0, 300) + "”"));
-    if (m.text) box.append(el("p", "", m.text));
+    if (m.text) box.append(el("p", "", (m.author && m.author !== S.author ? m.author + ": " : "") + m.text));
     const sw = el("div", "swatches");
     for (const [c, label] of COLOURS) {
       const b = el("button", "sw" + (m.colour === c ? " chosen" : ""));
@@ -1040,7 +1111,7 @@ function fillHighlights() {
     if (m.colour) { const d = el("span", "dot"); d.style.background = `var(--hl-${m.colour})`; q.append(d); }
     q.append("“" + m.words.slice(0, 240) + (m.words.length > 240 ? "…" : "") + "”");
     it.append(q);
-    if (m.text) it.append(el("div", "c", m.text));
+    if (m.text) it.append(el("div", "c", (m.author && m.author !== S.author ? m.author + ": " : "") + m.text));
     const ops = el("div", "ops");
     const ed = el("button", "", m.text ? "Edit Comment" : "Comment");
     ed.onclick = (ev) => { ev.stopPropagation(); commentSheet(m); };
@@ -1259,6 +1330,9 @@ function lookSheet() {
     seg("Alignment", [["justify", "Justified"], ["left", "Left"]], S.align, keep((v) => { S.align = v; }));
     seg("Line spacing", [[1.35, "Close"], [1.55, "Normal"], [1.8, "Wide"]], S.lh, keep((v) => { S.lh = v; }));
     seg("Margins", [[3, "Narrow"], [6, "Normal"], [11, "Wide"]], S.margin, keep((v) => { S.margin = v; }));
+    seg("Page width", [["narrow", "Narrow"], ["medium", "Medium"], ["wide", "Wide"], ["full", "Full"]], S.width, keep((v) => { S.width = v; }));
+    seg("Two pages", [[true, "Side by side"], [false, "One page"]], S.spread, keep((v) => { S.spread = v; }));
+    box.append(el("div", "hint", "Page width sets the longest line, about 55, 65 or 80 letters. Two pages side by side show on a tablet held sideways."));
     seg("Reading", [["paged", "Pages"], ["scroll", "Scrolling"]], S.mode, (v) => setMode(v));
     const hl = el("div", "row");
     hl.append(el("label", "", "Highlight"));
@@ -1287,9 +1361,11 @@ function moreSheet() {
       item("Export Highlights and Comments…", exportNotes, "Word, Markdown or text, chapter by chapter");
       item("Share or Email Highlights and Comments…", shareNotes);
       item("Print Highlights and Comments", printNotes);
-      item("Save Notes for Ross Writer (" + (B.rec ? B.rec.name : "book") + ".notes)", saveNotesFile,
-        "Put it beside the book on your computer: Ross Writer and RW-Draft open the book with these marks");
-      item("Bring In a Notes File…", () => $("notesfile").click(), "Marks made in Ross Writer or RW-Draft (the book's .notes file)");
+      if (!B.rec || (B.rec.kind || "epub") === "epub") {
+        item("Save Notes for Ross Writer (" + (B.rec ? B.rec.name : "book") + ".notes)", saveNotesFile,
+          "Put it beside the book on your computer: Ross Writer and RW-Draft open the book with these marks");
+        item("Bring In a Notes File…", () => $("notesfile").click(), "Marks made in Ross Writer or RW-Draft (the book's .notes file)");
+      }
     }
     item((S.awake ? "✓ " : "") + "Keep the Screen On While Reading", () => { S.awake = !S.awake; saveSettings(); if (S.awake) wakeOn(); else wakeOff(); });
     item("Your Name for Comments…", nameSheet);
@@ -1315,7 +1391,7 @@ function nameSheet() {
 function aboutSheet() {
   sheet((box) => {
     sheetHead(box, "Ross Reader " + VERSION);
-    box.append(el("p", "", "An e-book and PDF reader. Your books, your place in each, and your highlights, comments and bookmarks are kept on this device and work offline."));
+    box.append(el("p", "", "A reader for e-books (EPUB), PDFs, Word files and Markdown. Your books, your place in each, and your highlights, comments and bookmarks are kept on this device and work offline."));
     box.append(el("p", "", "Tap the outer margin at the left or right, or swipe, to turn the page (taps on the words never turn it); tap the middle to hide the bars. Pinch the text, or Aa, to change its size: it rewraps to the screen. Choose words for the highlight colours, Comment, Copy, Share or Email, Print, Save and Read Aloud."));
     box.append(el("p", "", "Keys: ← → turn pages · Ctrl+F find · Ctrl+B bookmark · Ctrl+ + / − text size · Esc close."));
   });

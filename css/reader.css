@@ -74,7 +74,7 @@ input, select { font: inherit; color: var(--ink); background: var(--paper); bord
 #reader.scroll #pages { overflow-y: auto; overflow-x: hidden; -webkit-overflow-scrolling: touch; }
 #book { font-family: var(--font); font-size: var(--size); line-height: var(--lh); color: var(--ink); text-align: var(--align);
   hyphens: auto; -webkit-hyphens: auto; overflow-wrap: break-word; word-wrap: break-word; padding: 0 var(--margin); }
-#reader.scroll #book { max-width: 46em; margin: 0 auto; padding-top: 18px; padding-bottom: 40vh; }
+#reader.scroll #book { max-width: min(var(--measure, 46em), 100%); margin: 0 auto; padding-top: 18px; padding-bottom: 40vh; }
 #reader.paged #book { height: 100%; column-fill: auto; column-gap: calc(2 * var(--pad)); padding: 22px var(--pad) 22px var(--pad);
   --pad: max(18px, var(--margin)); will-change: transform; }
 #book section { }
@@ -175,3 +175,12 @@ input, select { font: inherit; color: var(--ink); background: var(--paper); bord
 /* the PDF reader inside */
 #pdfbox { position: absolute; inset: 0; display: flex; flex-direction: column; background: var(--ui2); }
 #book h1.ctitle:has(+ h1, + h2, + h3) { display: none; }
+
+/* tables (Word, Markdown) */
+#book div.tbl { margin: .6em 0; break-inside: avoid; }
+#book table { border-collapse: collapse; font-size: .9em; text-indent: 0; width: 100%; table-layout: fixed; overflow-wrap: anywhere; }
+#book td { border: 1px solid var(--line); padding: .25em .5em; vertical-align: top; text-align: left; }
+#book td p { text-indent: 0; }
+/* two pages side by side: a fold down the middle */
+#reader.spread #view::after { content: ""; position: absolute; top: 4%; bottom: 4%; left: 50%; width: 1px; background: var(--line); opacity: .6; pointer-events: none; }
+.hint { color: var(--muted); font-size: 13px; margin: 2px 0 6px; }

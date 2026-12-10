@@ -1,6 +1,6 @@
 # Ross Reader
 
-An e-book (EPUB) and PDF reader for phone and tablet. It has the same outline, bookmarks, highlights, comments and export as Ross Note and RW-Draft.
+A reader for phone and tablet: e-books (EPUB), PDFs, Word files (.docx), and Markdown or plain text (.md, .txt). It has the same outline, bookmarks, highlights, comments and export as Ross Note and RW-Draft.
 
 **Open it:** https://rosswriter.github.io/Ross-Reader/
 
@@ -14,6 +14,8 @@ On a phone or tablet, use the browser's menu and choose *Add to Home screen* or 
   - the typeface (Cambria-style Caladea, Literata, Garamond, Lora, Georgia, Inter);
   - justified or left-aligned text;
   - line spacing and margins;
+  - page width (Narrow, Medium, Wide or Full: lines of about 55, 65 or 80 letters, or the whole screen);
+  - two pages side by side on a tablet held sideways, or one page;
   - light, sepia or dark.
 - **Progress** shows as a percentage at the foot, with the chapter and page.
 - **Bars:** tap the middle of the page to hide or show them.
@@ -47,6 +49,10 @@ The panel (☰) has four tabs: **Contents**, **Bookmarks**, **Highlights** and *
 ⋮ ▸ *Save Notes for Ross Writer* saves the book's marks as `<book>.epub.notes`. Put that file beside the book on your computer, and Ross Writer and RW-Draft will open the book with these marks.
 
 ⋮ ▸ *Bring In a Notes File…* brings in marks made there.
+
+## Word and Markdown files
+
+Word files and Markdown read like e-books. Their top headings are the chapters in the contents; footnotes open at the foot; pictures, lists, tables, bold and italic are kept. The comments already in a Word file come in as comments, with their authors' names, the first time it's opened. Your own highlights, comments and bookmarks work as for e-books; they're kept in Ross Reader, not written into the file.
 
 ## PDFs
 

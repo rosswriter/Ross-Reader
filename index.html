@@ -8,7 +8,7 @@
 <link rel="manifest" href="manifest.webmanifest">
 <link rel="icon" href="icons/icon-192.png">
 <link rel="apple-touch-icon" href="icons/icon-192.png">
-<link rel="stylesheet" href="css/reader.css?v=1.0.1">
+<link rel="stylesheet" href="css/reader.css?v=1.1.0">
 <link rel="stylesheet" href="css/pdf.css?v=1.0.0">
 </head>
 <body class="light">
@@ -26,7 +26,7 @@
       <p class="big">No books yet.</p>
       <p>Press <b>Open a Book…</b> and choose an e-book (EPUB) or a PDF on this device. It's kept here, with your place, highlights, comments and bookmarks, and works without the internet.</p>
     </div>
-    <input id="file" type="file" accept=".epub,.pdf,application/epub+zip,application/pdf" hidden>
+    <input id="file" type="file" accept=".epub,.pdf,.docx,.md,.markdown,.txt,application/epub+zip,application/pdf,application/vnd.openxmlformats-officedocument.wordprocessingml.document,text/markdown,text/plain" hidden>
     <input id="notesfile" type="file" accept=".notes,.json,application/json" hidden>
   </section>
 
@@ -89,6 +89,6 @@
   <div id="toast" hidden></div>
   <div id="printarea" aria-hidden="true"></div>
 </div>
-<script type="module" src="js/reader.js?v=1.0.1"></script>
+<script type="module" src="js/reader.js?v=1.1.0"></script>
 </body>
 </html>
