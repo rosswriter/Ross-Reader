@@ -6,7 +6,7 @@ import { readWord, readMarkdown } from "./docs.js";
 import * as wordio from "./wordio.js";
 import * as md from "./md.js";
 
-export const VERSION = "1.3.3";
+export const VERSION = "1.3.4";
 const $ = (id) => document.getElementById(id);
 const OBJ = md.OBJ || "￼";
 const NOTE_TOKEN = /([fe]-?\d+)/;
@@ -532,11 +532,11 @@ function showPage(n, slide) {
   book.classList.toggle("turning", !!slide);
   book.style.transform = `translateX(${-B.page * w}px)`;
   // the place is read when the page has stopped moving
-  if (slide) showPage.t = setTimeout(() => { book.classList.remove("turning"); afterMove(); }, 280);
+  if (slide) showPage.t = setTimeout(() => { book.classList.remove("turning"); afterMove(); }, 520);
   else afterMove();
 }
 // a new chapter: it comes in gently
-function fadeIn() { const b = $("book"); b.classList.remove("fade"); void b.offsetWidth; b.classList.add("fade"); setTimeout(() => b.classList.remove("fade"), 320); }
+function fadeIn() { const b = $("book"); b.classList.remove("fade"); void b.offsetWidth; b.classList.add("fade"); setTimeout(() => b.classList.remove("fade"), 480); }
 // go to a chapter's paragraph (and letter)
 function goTo(entry, line = 0, pos = 0, remember = true) {
   if (!entry) return;

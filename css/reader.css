@@ -132,8 +132,8 @@ input, select { font: inherit; color: var(--ink); background: var(--paper); bord
 #selpop .acts button i { font-style: normal; font-size: 16px; line-height: 1.1; }
 #selpop .acts button.first i { color: #ffd54f; }
 /* a page turning: the page slides */
-#reader.paged #book.turning { transition: transform .26s cubic-bezier(.25,.7,.3,1); }
-#reader.paged #book.fade { animation: rr-fade .28s ease-out; }
+#reader.paged #book.turning { transition: transform .5s cubic-bezier(.45,.05,.25,1); }   /* (1.3.4) smooth slide: slower, easing in and out */
+#reader.paged #book.fade { animation: rr-fade .45s cubic-bezier(.45,.05,.25,1); }
 @keyframes rr-fade { from { opacity: .35; } to { opacity: 1; } }
 @media (prefers-reduced-motion: reduce) { #reader.paged #book.turning { transition: none; } #reader.paged #book.fade { animation: none; } }
 .swatches { display: flex; gap: 6px; margin-right: 4px; }
