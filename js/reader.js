@@ -6,7 +6,7 @@ import { readWord, readMarkdown } from "./docs.js";
 import * as wordio from "./wordio.js";
 import * as md from "./md.js";
 
-export const VERSION = "1.3.0";
+export const VERSION = "1.3.1";
 const $ = (id) => document.getElementById(id);
 const OBJ = md.OBJ || "￼";
 const NOTE_TOKEN = /([fe]-?\d+)/;
@@ -1013,6 +1013,7 @@ function buildPop(st, rects) {
   place(pop, rects);
 }
 // below the words (the phone's own Copy menu sits above them); above them when there's no room below; never over them
+const GAP = 28;   // (1.3.1) the menu stands this far from the words (twice what it was)
 function place(pop, rects) {
   rects = rects.filter((r) => r.width > 0 && r.height > 0);
   const vr = view().getBoundingClientRect();
@@ -1022,8 +1023,8 @@ function place(pop, rects) {
   else {
     const t = Math.min(...rects.map((r) => r.top)), b = Math.max(...rects.map((r) => r.bottom));
     const last = rects[rects.length - 1], first = rects[0];
-    if (b + 14 + H <= vr.bottom - 4) { top = b + 14; cx = (last.left + last.right) / 2; }
-    else if (t - 14 - H >= vr.top + 4) { top = t - 14 - H; cx = (first.left + first.right) / 2; below = false; }
+    if (b + GAP + H <= vr.bottom - 4) { top = b + GAP; cx = (last.left + last.right) / 2; }
+    else if (t - GAP - H >= vr.top + 4) { top = t - GAP - H; cx = (first.left + first.right) / 2; below = false; }
     else { top = Math.max(vr.top + 4, vr.bottom - H - 8); cx = (last.left + last.right) / 2; }
   }
   const left = Math.max(8, Math.min(window.innerWidth - W - 8, cx - W / 2));
