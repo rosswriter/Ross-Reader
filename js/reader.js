@@ -1,0 +1,1388 @@
+// Ross Reader: an e-book (EPUB) and PDF reader for phone and tablet, with Ross Note's and RW-Draft's outline,
+// bookmarks, highlights, comments and export. The books, your place in each and your marks stay on this device
+// (IndexedDB); a book's marks can be saved as <book>.epub.notes, the file Ross Writer and RW-Draft share.
+import { readEpub } from "./epub.js";
+import * as wordio from "./wordio.js";
+import * as md from "./md.js";
+
+export const VERSION = "1.0.0";
+const $ = (id) => document.getElementById(id);
+const OBJ = md.OBJ || "￼";
+const NOTE_TOKEN = /([fe]-?\d+)/;
+const COLOURS = [["yellow", "Yellow"], ["green", "Green"], ["cyan", "Blue"], ["magenta", "Pink"], ["orange", "Orange"]];
+const FONTS = [["Caladea", "Cambria (Caladea)"], ["Literata", "Literata"], ["EB Garamond", "Garamond"], ["Lora", "Lora"],
+  ["Georgia", "Georgia"], ["Inter", "Sans (Inter)"]];
+
+// ------------------------------------------------------------------ storage: books, their files, settings
+let DB = null;
+function db() {
+  if (DB) return DB;
+  DB = new Promise((ok, bad) => {
+    const r = indexedDB.open("rossreader", 1);
+    r.onupgradeneeded = () => {
+      const d = r.result;
+      d.createObjectStore("books", { keyPath: "id" });
+      d.createObjectStore("files");
+      d.createObjectStore("kv");
+    };
+    r.onsuccess = () => ok(r.result);
+    r.onerror = () => bad(r.error);
+  });
+  return DB;
+}
+async function tx(store, mode, fn) {
+  const d = await db();
+  return new Promise((ok, bad) => {
+    const t = d.transaction(store, mode);
+    const req = fn(t.objectStore(store));
+    t.oncomplete = () => ok(req && req.result);
+    t.onerror = () => bad(t.error);
+  });
+}
+const dbGet = (s, k) => tx(s, "readonly", (o) => o.get(k));
+const dbPut = (s, v, k) => tx(s, "readwrite", (o) => (k === undefined ? o.put(v) : o.put(v, k)));
+const dbDel = (s, k) => tx(s, "readwrite", (o) => o.delete(k));
+const dbAll = (s) => tx(s, "readonly", (o) => o.getAll());
+if (navigator.storage && navigator.storage.persist) navigator.storage.persist().catch(() => {});
+
+const S = { theme: "light", font: "Caladea", size: 19, lh: 1.55, margin: 6, align: "justify", mode: "paged", hl: "yellow",
+  awake: true, author: "", panelW: 340 };
+async function loadSettings() { try { Object.assign(S, (await dbGet("kv", "settings")) || {}); } catch (e) { /* defaults */ } }
+let settingsTimer = 0;
+function saveSettings() { clearTimeout(settingsTimer); settingsTimer = setTimeout(() => dbPut("kv", { ...S }, "settings").catch(() => {}), 300); }
+
+// ------------------------------------------------------------------ little helpers
+function toast(msg, ms = 1800) {
+  const t = $("toast");
+  t.textContent = msg;
+  t.hidden = false;
+  clearTimeout(toast.t);
+  toast.t = setTimeout(() => { t.hidden = true; }, ms);
+}
+const el = (tag, cls, text) => { const e = document.createElement(tag); if (cls) e.className = cls; if (text != null) e.textContent = text; return e; };
+const safeName = (s) => (s || "book").replace(/[\\/:*?"<>|\x00-\x1f]/g, "").replace(/\s+/g, " ").trim().slice(0, 90) || "book";
+const mkId = () => "m" + Date.now().toString(36) + Math.random().toString(36).slice(2, 6);
+function applyLook() {
+  document.body.className = S.theme;
+  const r = document.documentElement.style;
+  r.setProperty("--size", S.size + "px");
+  r.setProperty("--lh", S.lh);
+  r.setProperty("--margin", S.margin + "%");
+  r.setProperty("--align", S.align);
+  r.setProperty("--font", `"${S.font}", Cambria, Georgia, serif`);
+  r.setProperty("--panel-w", S.panelW + "px");
+  const meta = document.querySelector('meta[name="theme-color"]');
+  if (meta) meta.content = S.theme === "dark" ? "#202225" : S.theme === "sepia" ? "#ebe1c9" : "#f3efe6";
+}
+// a file to keep: shared (phone: Save to Files, Gmail…), else downloaded
+async function giveFile(blob, name, share = true) {
+  const file = new File([blob], name, { type: blob.type || "application/octet-stream" });
+  if (share && navigator.canShare && navigator.canShare({ files: [file] })) {
+    try { await navigator.share({ files: [file], title: name }); return true; } catch (e) { if (e && e.name === "AbortError") return false; }
+  }
+  const a = el("a");
+  a.href = URL.createObjectURL(file);
+  a.download = name;
+  document.body.append(a);
+  a.click();
+  setTimeout(() => { URL.revokeObjectURL(a.href); a.remove(); }, 4000);
+  toast("Saved " + name);
+  return true;
+}
+// text sent on: the Share sheet (Gmail, Messages, Keep…), else an email
+async function giveText(text, subject) {
+  if (navigator.share) {
+    try { await navigator.share({ title: subject, text }); return; } catch (e) { if (e && e.name === "AbortError") return; }
+  }
+  location.href = "mailto:?subject=" + encodeURIComponent(subject) + "&body=" + encodeURIComponent(text.slice(0, 1800));
+}
+
+// ------------------------------------------------------------------ the docked sheet (no floating windows)
+function sheet(build) {
+  const box = $("sheet-in");
+  box.textContent = "";
+  build(box);
+  $("sheet").hidden = false;
+  return box;
+}
+function closeSheet() { $("sheet").hidden = true; $("sheet-in").textContent = ""; }
+function sheetHead(box, title) {
+  const h = el("h3", "", title);
+  const x = el("button", "icon", "✕");
+  x.onclick = closeSheet;
+  h.append(x);
+  box.append(h);
+}
+// a question with buttons ([[label, value, main]]): the value, or null
+function ask(title, body, buttons) {
+  return new Promise((ok) => {
+    sheet((box) => {
+      sheetHead(box, title);
+      if (typeof body === "string") box.append(el("p", "", body)); else if (body) box.append(body);
+      const row = el("div", "row");
+      const cancel = el("button", "", "Cancel");
+      cancel.onclick = () => { closeSheet(); ok(null); };
+      row.append(cancel);
+      for (const [label, value, main] of buttons) {
+        const b = el("button", main ? "primary" : "", label);
+        b.onclick = () => { closeSheet(); ok(value); };
+        row.append(b);
+      }
+      box.append(row);
+    });
+  });
+}
+
+// ------------------------------------------------------------------ the library
+async function showLibrary() {
+  stopSpeaking();
+  if (B.rec) dbPut("kv", null, "reading").catch(() => {});
+  closeBook();
+  $("reader").hidden = true;
+  $("library").hidden = false;
+  const books = (await dbAll("books")).sort((a, b) => (b.opened || 0) - (a.opened || 0));
+  const shelf = $("shelf");
+  shelf.textContent = "";
+  $("shelf-empty").hidden = books.length > 0;
+  for (const b of books) {
+    const card = el("div", "bookcard");
+    const cover = el("div", "cover");
+    if (b.cover) { const im = el("img"); im.src = b.cover; im.alt = ""; cover.append(im); } else cover.textContent = b.title || b.name;
+    card.append(cover);
+    card.append(el("span", "kind", b.kind === "pdf" ? "PDF" : "EPUB"));
+    card.append(el("div", "t", b.title || b.name));
+    if (b.author) card.append(el("div", "a", b.author));
+    if (b.kind !== "pdf") {
+      const pb = el("div", "pbar");
+      const i = el("i");
+      i.style.width = Math.round((b.pct || 0) * 100) + "%";
+      pb.append(i);
+      card.append(pb);
+      card.append(el("div", "pct", b.pct ? Math.round(b.pct * 100) + "% read" : "Not started"));
+    }
+    const del = el("button", "del", "✕");
+    del.title = "Remove from the library";
+    del.onclick = async (e) => {
+      e.stopPropagation();
+      const v = await ask("Remove “" + (b.title || b.name) + "”?", "It's removed from Ross Reader on this device, with your highlights, comments and bookmarks in it (save them first from the book's ⋮ menu if you want them). The file it came from isn't touched.", [["Remove", "yes", true]]);
+      if (v !== "yes") return;
+      await dbDel("books", b.id);
+      await dbDel("files", b.id);
+      showLibrary();
+    };
+    card.append(del);
+    card.onclick = () => openBook(b.id);
+    shelf.append(card);
+  }
+}
+async function addFile(file) {
+  if (!file) return;
+  const kind = /\.pdf$/i.test(file.name) || file.type === "application/pdf" ? "pdf" : "epub";
+  const id = safeName(file.name) + ":" + file.size;
+  let rec = await dbGet("books", id);
+  if (!rec) {
+    rec = { id, name: file.name, kind, title: file.name.replace(/\.(epub|pdf)$/i, ""), author: "", size: file.size, added: Date.now(),
+      opened: Date.now(), pct: 0, place: null, marks: [] };
+    if (kind === "epub") {
+      try {
+        const book = await readEpub(new Uint8Array(await file.arrayBuffer()));
+        rec.title = book.title || rec.title;
+        rec.author = book.author || "";
+        rec.cover = await coverOf(book);
+      } catch (e) { toast("That e-book couldn't be read: " + ((e && e.message) || e), 4000); return; }
+    }
+    await dbPut("files", file, id);
+    await dbPut("books", rec);
+  }
+  openBook(id);
+}
+// the cover: the book's own (its manifest's cover, else the first picture), made small for the shelf
+async function coverOf(book) {
+  let f = null;
+  for (const [path, file] of book.media) { if (/cover/i.test(path)) { f = file; break; } }
+  if (!f) f = [...book.media.values()][0];
+  if (!f) return null;
+  try {
+    const bmp = await createImageBitmap(f);
+    const w = 300, h = Math.round(300 * bmp.height / bmp.width);
+    const c = document.createElement("canvas");
+    c.width = w; c.height = Math.min(h, 600);
+    c.getContext("2d").drawImage(bmp, 0, 0, w, h);
+    return c.toDataURL("image/jpeg", 0.8);
+  } catch (e) { return null; }
+}
+
+// ------------------------------------------------------------------ the book open
+const B = { rec: null, book: null, entries: [], urls: [], sec: null, page: 0, pages: 1, total: 1, before: new Map(),
+  pdf: null, dirty: false };
+function pad4(n) { return String(n).padStart(4, "0"); }
+async function openBook(id) {
+  const rec = await dbGet("books", id);
+  const file = await dbGet("files", id);
+  if (!rec || !file) { toast("That book isn't here any more."); showLibrary(); return; }
+  closeBook();
+  B.rec = rec;
+  rec.opened = Date.now();
+  dbPut("books", rec);
+  dbPut("kv", id, "reading").catch(() => {});
+  $("library").hidden = true;
+  $("reader").hidden = false;
+  $("bk-title").textContent = rec.title || rec.name;
+  $("bk-chapter").textContent = rec.author || "";
+  history.pushState({ book: id }, "");
+  wakeOn();
+  if (rec.kind === "pdf") return openPdf(rec, file);
+  $("pdfbox").hidden = true;
+  $("pages").hidden = false;
+  for (const b of ["b-panel", "b-search", "b-mark", "b-look"]) $(b).hidden = false;
+  $("foot").hidden = false;
+  const book = await readEpub(new Uint8Array(await file.arrayBuffer()));
+  B.book = book;
+  // the entries, numbered as RW-Draft and Ross Writer number them (e0001… in reading order, scenes included)
+  B.entries = [];
+  let k = 0;
+  const walk = (list, depth, parentNotes) => {
+    for (const e of list) {
+      const id = "e" + pad4(++k);
+      const notes = e.notes && e.notes.size ? e.notes : parentNotes || new Map();
+      B.entries.push({ id, title: e.title, lines: e.lines, notes, depth, file: e.file });
+      if (e.children && e.children.length) walk(e.children, depth + 1, notes);
+    }
+  };
+  walk(book.roots, 0, null);
+  const media = new Map();
+  for (const [path, f] of book.media) { const u = URL.createObjectURL(f); B.urls.push(u); media.set(path, u); }
+  renderBook(media);
+  setMode(S.mode, true);
+  const p = rec.place;
+  if (p && B.entries.some((e) => e.id === p.entry)) goTo(p.entry, p.line || 0, p.pos || 0, false);
+  else goTo(B.entries[0] ? B.entries[0].id : null, 0, 0, false);
+  paintMarks();
+  updateMarkButton();
+}
+function closeBook() {
+  for (const u of B.urls) URL.revokeObjectURL(u);
+  B.urls = [];
+  B.rec = null; B.book = null; B.entries = []; B.sec = null;
+  $("book").textContent = "";
+  if (B.pdf && B.pdf.destroy) { try { B.pdf.destroy(); } catch (e) { /* gone */ } }
+  B.pdf = null;
+  $("pdfbox").textContent = "";
+  $("panel").hidden = true;
+  $("panel-grip").hidden = true;
+  closeSheet();
+  hideSelbar();
+  wakeOff();
+  if (window.CSS && CSS.highlights) CSS.highlights.clear();
+}
+
+// ------------------------------------------------------------------ the text: chapters, paragraphs, words
+function renderBook(media) {
+  const art = $("book");
+  art.textContent = "";
+  let total = 0;
+  B.before = new Map();
+  for (const e of B.entries) {
+    const sec = el("section");
+    sec.dataset.id = e.id;
+    const h = el(e.depth ? "h2" : "h1", "ctitle", e.title);
+    h.dataset.l = "0";
+    sec.append(h);
+    let ol = 0;
+    const fnum = new Map();
+    e.lines.forEach((ln, i) => {
+      const p = lineEl(ln, media, e, fnum);
+      p.dataset.l = String(i + 1);
+      if (ln.kind === "ol") { ol += 1; p.dataset.n = ol; } else if (ln.kind !== "ul") ol = 0;
+      sec.append(p);
+    });
+    art.append(sec);
+    const lens = e.lines.map((ln) => (ln.runs || []).reduce((n, r) => n + (r.img ? 1 : (r.t || "").length), 0));
+    B.before.set(e.id, { start: total, lens });
+    total += lens.reduce((a, b) => a + b, 0) + 1;
+  }
+  B.total = Math.max(1, total);
+}
+function lineEl(ln, media, e, fnum) {
+  const text = (ln.runs || []).map((r) => r.t || "").join("").trim();
+  let p;
+  if (/^h[1-6]$/.test(ln.kind || "")) p = el(ln.kind);
+  else if (ln.code) p = el("pre");
+  else {
+    p = el("p");
+    if (ln.kind === "ul" || ln.kind === "ol") { p.classList.add("li"); if (ln.kind === "ol") p.classList.add("ol"); }
+    if (ln.kind === "quote") p.classList.add("q");
+    if (ln.align === "center") p.classList.add("c");
+    if (ln.align === "right") p.classList.add("r");
+    if (/^(\*\s*){3,}$|^#$|^~+$|^—+$/.test(text) && ln.align === "center") p.className = "sb";
+    if (ln.noIndent) p.classList.add("ni");
+  }
+  for (const r of ln.runs || []) {
+    if (r.img) {
+      const im = el("img");
+      im.src = media.get(r.img) || "";
+      im.alt = "";
+      im.loading = "lazy";
+      p.append(im);
+      continue;
+    }
+    for (const piece of String(r.t || "").split(NOTE_TOKEN)) {
+      if (!piece) continue;
+      if (NOTE_TOKEN.test(piece)) {
+        const key = piece.slice(1, -1);
+        if (!fnum.has(key)) fnum.set(key, fnum.size + 1);
+        const s = el("sup", "fn", String(fnum.get(key)));
+        s.dataset.m = piece;
+        s.dataset.k = key;
+        s.dataset.e = e.id;
+        p.append(s);
+        continue;
+      }
+      let node = document.createTextNode(piece);
+      const f = r.f || new Set();
+      const wrap = (tag, cls) => { const w = el(tag, cls); w.append(node); node = w; };
+      if (f.has("h")) wrap("mark", "h");
+      if (f.has("sup")) wrap("sup");
+      if (f.has("sub")) wrap("sub");
+      if (f.has("s")) wrap("s");
+      if (f.has("u")) wrap("u");
+      if (f.has("i")) wrap("i");
+      if (f.has("b")) wrap("b");
+      if (r.href && /^(https?:|mailto:)/i.test(r.href)) { wrap("a"); node.href = r.href; node.target = "_blank"; node.rel = "noopener"; }
+      p.append(node);
+    }
+  }
+  return p;
+}
+// a paragraph's letters, counted as RW-Draft counts them (a picture: one; a footnote mark: its token)
+function lineText(line) {
+  let s = "";
+  const walk = (x) => {
+    for (const c of x.childNodes) {
+      if (c.nodeType === 3) s += c.data;
+      else if (c.tagName === "IMG") s += OBJ;
+      else if (c.tagName === "SUP" && c.classList.contains("fn")) s += c.dataset.m;
+      else walk(c);
+    }
+  };
+  walk(line);
+  return s;
+}
+function pointAt(line, pos) {
+  let k = 0, last = [line, 0];
+  const walk = (x) => {
+    for (const c of x.childNodes) {
+      if (c.nodeType === 3) {
+        if (k + c.data.length >= pos) return [c, Math.max(0, pos - k)];
+        k += c.data.length;
+        last = [c, c.data.length];
+      } else if (c.tagName === "IMG" || (c.tagName === "SUP" && c.classList.contains("fn"))) {
+        const len = c.tagName === "IMG" ? 1 : c.dataset.m.length;
+        const i = [...c.parentNode.childNodes].indexOf(c);
+        if (k + len > pos) return [c.parentNode, i];
+        k += len;
+        last = [c.parentNode, i + 1];
+      } else {
+        const got = walk(c);
+        if (got) return got;
+      }
+    }
+    return null;
+  };
+  return walk(line) || last;
+}
+function offsetIn(line, node, off) {
+  const r = document.createRange();
+  r.setStart(line, 0);
+  try { r.setEnd(node, off); } catch (e) { return 0; }
+  const frag = r.cloneContents();
+  const box = el("div");
+  box.append(frag);
+  return lineText(box).length;
+}
+const lineOf = (node) => { let n = node && (node.nodeType === 1 ? node : node.parentElement); while (n && !(n.dataset && n.dataset.l != null && n.parentElement && n.parentElement.tagName === "SECTION")) n = n.parentElement; return n; };
+const secEl = (id) => $("book").querySelector(`section[data-id="${id}"]`);
+const lineEls = (id) => { const s = secEl(id); return s ? [...s.children] : []; };
+const entryOf = (id) => B.entries.find((e) => e.id === id);
+
+// ------------------------------------------------------------------ pages or scrolling
+const view = () => $("pages");
+function setMode(mode, quiet) {
+  const at = quiet ? null : held();
+  S.mode = mode === "scroll" ? "scroll" : "paged";
+  saveSettings();
+  const r = $("reader");
+  r.classList.toggle("paged", S.mode === "paged");
+  r.classList.toggle("scroll", S.mode === "scroll");
+  layout();
+  if (at) goTo(at.entry, at.line, at.pos, false);
+}
+function layout() {
+  const book = $("book");
+  if (S.mode === "paged") {
+    const w = view().clientWidth;
+    const pad = Math.max(18, w * S.margin / 100);
+    book.style.columnWidth = (w - 2 * pad) + "px";
+    book.style.columnGap = (2 * pad) + "px";
+    book.style.setProperty("--pad", pad + "px");
+    book.style.width = w + "px";
+  } else {
+    book.style.columnWidth = "";
+    book.style.columnGap = "";
+    book.style.width = "";
+    book.style.transform = "";
+  }
+}
+function showSection(id) {
+  if (B.sec === id && S.mode === "paged") return;
+  const book = $("book");
+  for (const s of book.children) s.classList.toggle("cur", s.dataset.id === id);
+  B.sec = id;
+}
+function countPages() {
+  const w = view().clientWidth;
+  B.pages = Math.max(1, Math.round($("book").scrollWidth / w));
+  return B.pages;
+}
+function showPage(n) {
+  const w = view().clientWidth;
+  B.page = Math.max(0, Math.min(n, B.pages - 1));
+  $("book").style.transform = `translateX(${-B.page * w}px)`;
+  afterMove();
+}
+// go to a chapter's paragraph (and letter)
+function goTo(entry, line = 0, pos = 0, remember = true) {
+  if (!entry) return;
+  const secId = entry;
+  if (S.mode === "paged") {
+    showSection(secId);
+    $("book").style.transform = "translateX(0)";
+    countPages();
+    const ln = lineEls(secId)[line];
+    let page = 0;
+    if (ln) {
+      const r = document.createRange();
+      try { r.setStart(...pointAt(ln, pos)); r.collapse(true); } catch (e) { r.selectNodeContents(ln); }
+      const rect = r.getClientRects()[0] || ln.getBoundingClientRect();
+      const left = rect.left - $("book").getBoundingClientRect().left;
+      page = Math.floor((left + 2) / view().clientWidth);
+    }
+    showPage(page);
+  } else {
+    B.sec = secId;
+    const ln = lineEls(secId)[line] || secEl(secId);
+    if (ln) {
+      ln.scrollIntoView({ block: "start" });
+      if (pos) {
+        const r = document.createRange();
+        try { r.setStart(...pointAt(ln, pos)); r.collapse(true); const rc = r.getClientRects()[0]; if (rc) view().scrollTop += rc.top - view().getBoundingClientRect().top - 8; } catch (e) { /* the paragraph */ }
+      }
+    }
+    afterMove();
+  }
+  if (remember) savePlace();
+}
+function next() {
+  letGo();
+  if (S.mode === "scroll") { view().scrollBy({ top: view().clientHeight * 0.9, behavior: "smooth" }); return; }
+  if (B.page < B.pages - 1) return showPage(B.page + 1);
+  const i = B.entries.findIndex((e) => e.id === B.sec);
+  if (i >= 0 && i < B.entries.length - 1) { showSection(B.entries[i + 1].id); $("book").style.transform = "translateX(0)"; countPages(); showPage(0); }
+  else toast("The end of the book.");
+}
+function prev() {
+  letGo();
+  if (S.mode === "scroll") { view().scrollBy({ top: -view().clientHeight * 0.9, behavior: "smooth" }); return; }
+  if (B.page > 0) return showPage(B.page - 1);
+  const i = B.entries.findIndex((e) => e.id === B.sec);
+  if (i > 0) { showSection(B.entries[i - 1].id); $("book").style.transform = "translateX(0)"; countPages(); showPage(B.pages - 1); }
+}
+// where you are: the first words on the page (or at the top of the screen)
+function anchor() {
+  if (!B.book) return null;
+  const vr = view().getBoundingClientRect();
+  if (S.mode === "paged") {
+    const lines = lineEls(B.sec);
+    for (let i = 0; i < lines.length; i++) {
+      for (const rc of lines[i].getClientRects()) {
+        if (rc.right > vr.left + 4 && rc.left < vr.right - 4 && rc.bottom > vr.top) {
+          return { entry: B.sec, line: i, pos: rc.left < vr.left + 4 || lines[i].getClientRects()[0].left < vr.left - 4 ? firstShown(lines[i], (q) => q.left >= vr.left - 2) : 0 };
+        }
+      }
+    }
+    return { entry: B.sec, line: 0, pos: 0 };
+  }
+  const y = vr.top + 6;
+  for (const sec of $("book").children) {
+    const sr = sec.getBoundingClientRect();
+    if (sr.bottom < y) continue;
+    const lines = [...sec.children];
+    for (let i = 0; i < lines.length; i++) {
+      const r = lines[i].getBoundingClientRect();
+      if (r.bottom > y) return { entry: sec.dataset.id, line: i, pos: r.top < y ? firstShown(lines[i], (q) => q.top >= y - 2) : 0 };
+    }
+  }
+  return null;
+}
+// the first letter of a paragraph that's on the screen (letters run in order down the page and across the columns)
+function firstShown(line, ok) {
+  const len = lineText(line).length;
+  const at = (k) => { const r = document.createRange(); try { r.setStart(...pointAt(line, k)); r.setEnd(...pointAt(line, Math.min(len, k + 1))); } catch (e) { return null; } return r.getClientRects()[0] || r.getBoundingClientRect(); };
+  let lo = 0, hi = len;
+  while (lo < hi) { const mid = (lo + hi) >> 1; const q = at(mid); if (q && ok(q)) hi = mid; else lo = mid + 1; }
+  const t = lineText(line);
+  let k = Math.min(lo, len);
+  while (k > 0 && /\S/.test(t[k - 1]) && k > lo - 30) k--;  // back to the start of that word… unless it started on the page before
+  const q = at(k);
+  return q && ok(q) ? k : lo;
+}
+// while the text is resized again and again, the place stays the one you were at (not each new page's start)
+const held = () => (B.hold = B.hold || anchor());
+const letGo = () => { B.hold = null; };
+function posAtPoint(line, x, y) {
+  let r = null;
+  if (document.caretRangeFromPoint) r = document.caretRangeFromPoint(x, y);
+  else if (document.caretPositionFromPoint) { const p = document.caretPositionFromPoint(x, y); if (p) { r = document.createRange(); r.setStart(p.offsetNode, p.offset); } }
+  if (!r || !line.contains(r.startContainer)) return 0;
+  return offsetIn(line, r.startContainer, r.startOffset);
+}
+let moveTimer = 0;
+function afterMove() {
+  clearTimeout(moveTimer);
+  moveTimer = setTimeout(() => { savePlace(); updateMarkButton(); }, 250);
+  status();
+}
+function status() {
+  const at = anchor();
+  if (!at) return;
+  const e = entryOf(at.entry);
+  if (S.mode === "scroll") B.sec = at.entry;
+  const b = B.before.get(at.entry);
+  let chars = b ? b.start : 0;
+  if (b) for (let i = 0; i < at.line - 1 && i < b.lens.length; i++) chars += b.lens[i];
+  chars += at.pos || 0;
+  let pct = Math.min(1, chars / B.total);
+  if (S.mode === "paged" && B.entries.length && at.entry === B.entries[B.entries.length - 1].id && B.page === B.pages - 1) pct = 1;
+  B.pct = pct;
+  $("progress-fill").style.width = (pct * 100).toFixed(1) + "%";
+  $("st-pct").textContent = Math.round(pct * 100) + "%" + (S.mode === "paged" ? "  ·  page " + (B.page + 1) + " of " + B.pages : "");
+  $("st-chapter").textContent = e ? e.title : "";
+  $("bk-chapter").textContent = e ? e.title : "";
+}
+function savePlace() {
+  if (!B.rec || B.rec.kind === "pdf") return;
+  const at = anchor();
+  if (!at) return;
+  B.rec.place = at;
+  B.rec.pct = B.pct || 0;
+  dbPut("books", B.rec).catch(() => {});
+}
+
+// ------------------------------------------------------------------ touch: tap the edges, swipe, pinch to zoom
+function rigTouch() {
+  const v = $("view");
+  $("reader").querySelector(".edge.left").onclick = () => { if (!hasSel()) prev(); };
+  $("reader").querySelector(".edge.right").onclick = () => { if (!hasSel()) next(); };
+  let sx = 0, sy = 0, st = 0, pinch = null, moved = false;
+  v.addEventListener("touchstart", (e) => {
+    if (e.touches.length === 2) {
+      const [a, b] = e.touches;
+      pinch = { d: Math.hypot(a.clientX - b.clientX, a.clientY - b.clientY), size: S.size, at: held() };
+      return;
+    }
+    sx = e.touches[0].clientX; sy = e.touches[0].clientY; st = Date.now(); moved = false;
+    if (S.mode === "scroll") letGo();
+  }, { passive: true });
+  v.addEventListener("touchmove", (e) => {
+    if (pinch && e.touches.length === 2) {
+      e.preventDefault();
+      const [a, b] = e.touches;
+      const d = Math.hypot(a.clientX - b.clientX, a.clientY - b.clientY);
+      const size = Math.round(Math.max(12, Math.min(44, pinch.size * d / pinch.d)));
+      if (size !== S.size) { S.size = size; applyLook(); }
+      return;
+    }
+    moved = true;
+  }, { passive: false });
+  v.addEventListener("touchend", (e) => {
+    if (pinch) {
+      if (e.touches.length === 0) {
+        const at = pinch.at;
+        pinch = null;
+        saveSettings();
+        layout();
+        if (at) goTo(at.entry, at.line, at.pos);
+        toast("Text " + S.size + " pt", 900);
+      }
+      return;
+    }
+    if (!moved || hasSel() || S.mode !== "paged") return;
+    const t = e.changedTouches[0], dx = t.clientX - sx, dy = t.clientY - sy;
+    if (Math.abs(dx) > 50 && Math.abs(dx) > Math.abs(dy) * 1.4 && Date.now() - st < 800) { if (dx < 0) next(); else prev(); }
+  }, { passive: true });
+  // a tap in the middle: the bars hidden or shown; on a footnote mark: the note; on a highlight: what to do with it
+  v.addEventListener("click", (e) => {
+    if (hasSel()) return;
+    const fn = e.target.closest && e.target.closest("sup.fn");
+    if (fn) { showFootnote(fn); return; }
+    if (e.target.closest && e.target.closest("a")) return;
+    const m = markAt(e.clientX, e.clientY);
+    if (m) { markSheet(m); return; }
+    if (e.target.classList.contains("edge")) return;
+    const w = v.clientWidth, x = e.clientX - v.getBoundingClientRect().left;
+    if (x > w * 0.3 && x < w * 0.7) $("reader").classList.toggle("bars-off");
+  });
+  view().addEventListener("wheel", letGo, { passive: true });
+  view().addEventListener("scroll", () => { if (S.mode === "scroll") afterMove(); }, { passive: true });
+  window.addEventListener("resize", () => {
+    if (!B.book) return;
+    const at = held();
+    layout();
+    if (at) goTo(at.entry, at.line, at.pos, false);
+  });
+  document.addEventListener("keydown", (e) => {
+    if ($("reader").hidden || /^(INPUT|TEXTAREA|SELECT)$/.test(document.activeElement.tagName)) return;
+    if (B.rec && B.rec.kind === "pdf") return;
+    if (["ArrowRight", "PageDown", " "].includes(e.key) && !e.ctrlKey) { e.preventDefault(); next(); }
+    else if (["ArrowLeft", "PageUp"].includes(e.key) && !e.ctrlKey) { e.preventDefault(); prev(); }
+    else if (e.key === "Escape") { if (!$("sheet").hidden) closeSheet(); else if (!$("panel").hidden) togglePanel(false); }
+    else if ((e.ctrlKey || e.metaKey) && e.key.toLowerCase() === "f") { e.preventDefault(); togglePanel(true, "find"); }
+    else if ((e.ctrlKey || e.metaKey) && e.key.toLowerCase() === "b") { e.preventDefault(); toggleBookmark(); }
+    else if ((e.ctrlKey || e.metaKey) && (e.key === "+" || e.key === "=")) { e.preventDefault(); zoom(1); }
+    else if ((e.ctrlKey || e.metaKey) && e.key === "-") { e.preventDefault(); zoom(-1); }
+  });
+}
+function zoom(step) {
+  const at = held();
+  S.size = Math.max(12, Math.min(44, S.size + step));
+  applyLook();
+  saveSettings();
+  layout();
+  if (at) goTo(at.entry, at.line, at.pos);
+}
+
+// ------------------------------------------------------------------ marks: highlights, comments, bookmarks
+const marks = () => (B.rec ? (B.rec.marks = B.rec.marks || []) : []);
+async function saveMarks() { if (B.rec) { B.rec.marksSaved = new Date().toISOString(); await dbPut("books", B.rec); } }
+function hasSel() { const s = window.getSelection(); return s && s.rangeCount && !s.isCollapsed && $("book").contains(s.anchorNode); }
+// the words chosen, as marks' places: one for each paragraph they cross; whole words
+function chosen() {
+  const sel = window.getSelection();
+  if (!hasSel()) return null;
+  const r = sel.getRangeAt(0);
+  const a = lineOf(r.startContainer), b = lineOf(r.endContainer);
+  if (!a || !b) return null;
+  const out = [];
+  let ln = a;
+  const isW = (c) => /[\p{L}\p{N}'’-]/u.test(c || "");
+  while (ln) {
+    const sec = ln.parentElement.dataset.id;
+    const line = Number(ln.dataset.l);
+    if (line > 0) {
+      const t = lineText(ln);
+      let s0 = ln === a ? offsetIn(ln, r.startContainer, r.startOffset) : 0;
+      let e0 = ln === b ? offsetIn(ln, r.endContainer, r.endOffset) : t.length;
+      while (s0 > 0 && isW(t[s0 - 1]) && isW(t[s0])) s0--;
+      while (e0 < t.length && isW(t[e0 - 1]) && isW(t[e0])) e0++;
+      while (s0 < e0 && /\s/.test(t[s0])) s0++;
+      while (e0 > s0 && /\s/.test(t[e0 - 1])) e0--;
+      if (e0 > s0) out.push({ entry: sec, line, start: s0, end: e0, words: t.slice(s0, e0) });
+    }
+    if (ln === b) break;
+    ln = ln.nextElementSibling || (ln.parentElement.nextElementSibling && ln.parentElement.nextElementSibling.firstElementChild);
+    if (out.length > 400) break;
+  }
+  return out.length ? out : null;
+}
+const selectedText = () => { const s = window.getSelection(); return s ? s.toString() : ""; };
+function rangeOf(m) {
+  const ln = lineEls(m.entry)[m.line];
+  if (!ln) return null;
+  const t = lineText(ln);
+  let s0 = m.start, e0 = m.end;
+  if (t.slice(s0, e0) !== m.words) { const k = t.indexOf(m.words); if (k < 0) return null; s0 = k; e0 = k + m.words.length; }
+  const r = document.createRange();
+  try { r.setStart(...pointAt(ln, s0)); r.setEnd(...pointAt(ln, Math.max(s0 + 1, e0))); } catch (e) { return null; }
+  return r;
+}
+function paintMarks() {
+  if (!window.CSS || !CSS.highlights || typeof Highlight === "undefined" || !B.book) return;
+  const by = new Map(COLOURS.map(([c]) => [c, []]));
+  by.set("note", []);
+  for (const m of marks()) {
+    if (m.kind !== "hl" || !m.entry) continue;
+    const r = rangeOf(m);
+    if (!r) continue;
+    if (m.colour && by.has(m.colour)) by.get(m.colour).push(r);
+    else if (m.colour) by.get("yellow").push(r);
+    if (m.text) by.get("note").push(r);
+  }
+  for (const [c, ranges] of by) CSS.highlights.set("rr-" + c, new Highlight(...ranges));
+}
+function markAt(x, y) {
+  let r = null;
+  if (document.caretRangeFromPoint) r = document.caretRangeFromPoint(x, y);
+  if (!r) return null;
+  const ln = lineOf(r.startContainer);
+  if (!ln) return null;
+  const entry = ln.parentElement.dataset.id, line = Number(ln.dataset.l);
+  const pos = offsetIn(ln, r.startContainer, r.startOffset);
+  return marks().find((m) => m.kind === "hl" && m.entry === entry && m.line === line && pos >= m.start && pos <= m.end) || null;
+}
+async function highlight(colour) {
+  const parts = chosen();
+  if (!parts) { toast("Choose the words first."); return; }
+  if (colour) { S.hl = colour; saveSettings(); }
+  colour = colour || S.hl;
+  const group = parts.length > 1 ? mkId() : undefined;
+  const e = entryOf(parts[0].entry);
+  for (const p of parts) {
+    const same = marks().find((m) => m.kind === "hl" && m.entry === p.entry && m.line === p.line && m.start === p.start && m.end === p.end);
+    if (same) same.colour = colour;
+    else marks().push({ id: mkId(), kind: "hl", entry: p.entry, title: (entryOf(p.entry) || e).title, line: p.line, start: p.start, end: p.end,
+      words: p.words, colour, text: "", date: new Date().toISOString(), ...(group ? { group } : {}) });
+  }
+  window.getSelection().removeAllRanges();
+  hideSelbar();
+  paintMarks();
+  await saveMarks();
+  refreshPanel();
+}
+function commentSheet(m, parts) {
+  sheet((box) => {
+    sheetHead(box, m && m.text ? "Comment" : "New Comment");
+    box.append(el("div", "quote", "“" + (m ? m.words : parts.map((p) => p.words).join(" … ")).slice(0, 300) + "”"));
+    const ta = el("textarea");
+    ta.value = m ? m.text || "" : "";
+    ta.placeholder = "Your comment";
+    box.append(ta);
+    const row = el("div", "row");
+    if (m && m.text) {
+      const del = el("button", "", "Delete Comment");
+      del.onclick = async () => { m.text = ""; if (!m.colour) B.rec.marks = marks().filter((x) => x !== m); closeSheet(); paintMarks(); await saveMarks(); refreshPanel(); };
+      row.append(del);
+    }
+    const save = el("button", "primary", "Save");
+    save.onclick = async () => {
+      const text = ta.value.trim();
+      if (!text) { closeSheet(); return; }
+      if (m) m.text = text;
+      else {
+        const p = parts[0];
+        const ex = marks().find((x) => x.kind === "hl" && x.entry === p.entry && x.line === p.line && x.start === p.start && x.end === p.end);
+        if (ex) ex.text = text;
+        else marks().push({ id: mkId(), kind: "hl", entry: p.entry, title: entryOf(p.entry).title, line: p.line, start: p.start, end: parts[0].end,
+          words: p.words, colour: null, text, author: S.author || "", date: new Date().toISOString() });
+      }
+      window.getSelection().removeAllRanges();
+      hideSelbar();
+      closeSheet();
+      paintMarks();
+      await saveMarks();
+      refreshPanel();
+      toast("Comment saved.", 900);
+    };
+    row.append(save);
+    box.append(row);
+    setTimeout(() => ta.focus(), 50);
+  });
+}
+// a highlight tapped: its colour, its comment, copy, or off
+function markSheet(m) {
+  sheet((box) => {
+    sheetHead(box, "Highlight");
+    box.append(el("div", "quote", "“" + m.words.slice(0, 300) + "”"));
+    if (m.text) box.append(el("p", "", m.text));
+    const sw = el("div", "swatches");
+    for (const [c, label] of COLOURS) {
+      const b = el("button", "sw" + (m.colour === c ? " chosen" : ""));
+      b.style.background = `var(--hl-${c})`;
+      b.title = label;
+      b.onclick = async () => { const grp = m.group ? marks().filter((x) => x.group === m.group) : [m]; for (const x of grp) x.colour = c; S.hl = c; saveSettings(); closeSheet(); paintMarks(); await saveMarks(); refreshPanel(); };
+      sw.append(b);
+    }
+    box.append(sw);
+    const row = el("div", "row");
+    const cm = el("button", "", m.text ? "Edit Comment" : "Comment");
+    cm.onclick = () => commentSheet(m);
+    const cp = el("button", "", "Copy");
+    cp.onclick = async () => { try { await navigator.clipboard.writeText(m.words); toast("Copied."); } catch (e) { toast("Copying isn't allowed here."); } };
+    const sh = el("button", "", "Share / Email");
+    sh.onclick = () => giveText("“" + m.words + "”" + (m.text ? "\n\n" + m.text : "") + "\n\n— " + (B.rec.title || "") + ", " + (m.title || ""), B.rec.title || "Ross Reader");
+    const off = el("button", "", "Remove Highlight");
+    off.onclick = async () => {
+      const grp = m.group ? marks().filter((x) => x.group === m.group) : [m];
+      for (const x of grp) x.colour = null;
+      B.rec.marks = marks().filter((x) => x.kind !== "hl" || x.colour || x.text);
+      closeSheet(); paintMarks(); await saveMarks(); refreshPanel();
+    };
+    row.append(cm, cp, sh, off);
+    box.append(row);
+  });
+}
+function bookmarksHere() {
+  const at = anchor();
+  if (!at) return [];
+  if (S.mode === "paged") {
+    const vr = view().getBoundingClientRect();
+    const lines = lineEls(B.sec);
+    const shown = new Set();
+    lines.forEach((ln, i) => { for (const rc of ln.getClientRects()) if (rc.right > vr.left && rc.left < vr.right) { shown.add(i); break; } });
+    return marks().filter((m) => m.kind === "bm" && m.entry === B.sec && shown.has(m.line));
+  }
+  return marks().filter((m) => m.kind === "bm" && m.entry === at.entry && Math.abs(m.line - at.line) <= 2);
+}
+function updateMarkButton() { const b = $("b-mark"); if (b) b.classList.toggle("on", bookmarksHere().length > 0); }
+async function toggleBookmark() {
+  if (!B.book) return;
+  const here = bookmarksHere();
+  if (here.length) {
+    B.rec.marks = marks().filter((m) => !here.includes(m));
+    toast("Bookmark taken off.", 1000);
+  } else {
+    const at = anchor();
+    const ln = lineEls(at.entry)[at.line];
+    const t = ln ? lineText(ln) : "";
+    const start = Math.min(at.pos || 0, Math.max(0, t.length - 1));
+    const words = t.slice(start).replace(NOTE_TOKEN, "").split(/\s+/).filter(Boolean).slice(0, 8).join(" ") || entryOf(at.entry).title;
+    marks().push({ id: mkId(), kind: "bm", entry: at.entry, title: entryOf(at.entry).title, line: at.line, start,
+      end: start + Math.max(1, (words.split(/\s+/)[0] || "x").length), words, name: entryOf(at.entry).title + " — " + words.slice(0, 40),
+      date: new Date().toISOString() });
+    toast("Bookmarked.", 1000);
+  }
+  updateMarkButton();
+  await saveMarks();
+  refreshPanel();
+}
+
+// ------------------------------------------------------------------ the selection: the bar at the foot
+function showSelbar() {
+  const parts = chosen();
+  if (!parts) { hideSelbar(); return; }
+  $("selbar").hidden = false;
+  $("foot").hidden = true;
+  const box = $("sel-colours");
+  box.textContent = "";
+  for (const [c, label] of COLOURS) {
+    const b = el("button", "sw" + (S.hl === c ? " chosen" : ""));
+    b.style.background = `var(--hl-${c})`;
+    b.title = "Highlight: " + label + (S.hl === c ? " (your colour)" : "");
+    b.onmousedown = (e) => e.preventDefault();
+    b.onclick = () => highlight(c);
+    box.append(b);
+  }
+}
+function hideSelbar() { $("selbar").hidden = true; if (B.rec && B.rec.kind !== "pdf") $("foot").hidden = false; }
+function rigSelection() {
+  let t = 0;
+  document.addEventListener("selectionchange", () => {
+    if ($("reader").hidden || !B.book) return;
+    clearTimeout(t);
+    t = setTimeout(() => (hasSel() ? showSelbar() : hideSelbar()), 120);
+  });
+  for (const id of ["sel-note", "sel-copy", "sel-share", "sel-print", "sel-save", "sel-speak"]) $(id).onmousedown = (e) => e.preventDefault();
+  $("sel-off").onclick = () => { window.getSelection().removeAllRanges(); hideSelbar(); };
+  $("sel-note").onclick = () => { const p = chosen(); if (p) commentSheet(null, p); };
+  $("sel-copy").onclick = async () => { try { await navigator.clipboard.writeText(selectedText()); toast("Copied."); } catch (e) { document.execCommand("copy"); toast("Copied."); } };
+  $("sel-share").onclick = () => shareSelection();
+  $("sel-print").onclick = () => printSelection();
+  $("sel-save").onclick = () => saveSelection();
+  $("sel-speak").onclick = () => { const p = chosen(); window.getSelection().removeAllRanges(); hideSelbar(); if (p) speakFrom(p[0].entry, p[0].line); };
+}
+function selSource() {
+  const p = chosen();
+  const e = p ? entryOf(p[0].entry) : null;
+  return (B.rec.title || "") + (B.rec.author ? ", by " + B.rec.author : "") + (e ? " — " + e.title : "");
+}
+async function shareSelection() {
+  const text = selectedText().trim();
+  if (!text) return;
+  const v = await ask("Share or Email", "Send the words chosen as text in the message, or as a file attached.", [["As a File", "file"], ["As Text", "text", true]]);
+  if (v === "text") giveText("“" + text + "”\n\n— " + selSource(), B.rec.title || "Ross Reader");
+  else if (v === "file") giveFile(new Blob(["“" + text + "”\n\n— " + selSource() + "\n"], { type: "text/plain" }), safeName((B.rec.title || "book") + " - passage") + ".txt");
+}
+function printSelection() {
+  const text = selectedText().trim();
+  if (!text) return;
+  const pa = $("printarea");
+  pa.textContent = "";
+  pa.append(el("div", "src", selSource()));
+  for (const para of text.split(/\n+/)) pa.append(el("p", "", para));
+  window.print();
+}
+function saveSelection() {
+  const text = selectedText().trim();
+  if (!text) return;
+  giveFile(new Blob(["“" + text + "”\n\n— " + selSource() + "\n"], { type: "text/plain" }), safeName((B.rec.title || "book") + " - passage") + ".txt", false);
+}
+
+// ------------------------------------------------------------------ footnotes: the note, without losing your page
+function showFootnote(sup) {
+  const e = entryOf(sup.dataset.e);
+  const words = e && e.notes && e.notes.get(sup.dataset.k);
+  sheet((box) => {
+    sheetHead(box, "Note " + sup.textContent);
+    box.append(el("div", "fntext", words || "(This note's text isn't in the book.)"));
+  });
+}
+
+// ------------------------------------------------------------------ the panel: contents, bookmarks, highlights, find
+let tab = "toc";
+function togglePanel(show, which) {
+  const p = $("panel");
+  const on = show == null ? p.hidden : show;
+  p.hidden = !on;
+  $("panel-grip").hidden = !on || window.innerWidth <= 760;
+  if (which) tab = which;
+  if (on) refreshPanel();
+  if (on && tab === "find") setTimeout(() => $("find-q").focus(), 50);
+  if (B.book) setTimeout(() => { const at = held(); layout(); if (at) goTo(at.entry, at.line, at.pos, false); }, 30);
+}
+function refreshPanel() {
+  if ($("panel").hidden) return;
+  for (const b of $("panel").querySelectorAll(".tabs button[data-tab]")) b.classList.toggle("on", b.dataset.tab === tab);
+  for (const t of ["toc", "bm", "hl", "find"]) $("tab-" + t).hidden = t !== tab;
+  if (tab === "toc") fillToc();
+  if (tab === "bm") fillBookmarks();
+  if (tab === "hl") fillHighlights();
+}
+const narrow = () => window.innerWidth <= 760;
+function goAndClose(entry, line, pos) { letGo(); if (narrow()) togglePanel(false); goTo(entry, line, pos); }
+function fillToc() {
+  const box = $("tab-toc");
+  box.textContent = "";
+  const cur = anchor();
+  for (const e of B.entries) {
+    const it = el("div", "item toc" + Math.min(4, e.depth + 1) + (cur && cur.entry === e.id ? " cur" : ""), e.title);
+    const b = B.before.get(e.id);
+    if (b) it.append(el("div", "sub", Math.round(b.start / B.total * 100) + "%"));
+    it.onclick = () => goAndClose(e.id, 0, 0);
+    box.append(it);
+  }
+}
+function inOrder(list) {
+  const idx = new Map(B.entries.map((e, i) => [e.id, i]));
+  return list.slice().sort((a, b) => (idx.get(a.entry) ?? 1e9) - (idx.get(b.entry) ?? 1e9) || a.line - b.line || a.start - b.start);
+}
+function fillBookmarks() {
+  const box = $("tab-bm");
+  box.textContent = "";
+  const bms = inOrder(marks().filter((m) => m.kind === "bm" && m.entry));
+  const head = el("div", "heads");
+  const add = el("button", "", "Bookmark This Page");
+  add.onclick = () => toggleBookmark();
+  head.append(add);
+  box.append(head);
+  if (!bms.length) { box.append(el("div", "empty", "No bookmarks yet. The 🔖︎ at the top (Ctrl+B) bookmarks the page you're on.")); return; }
+  for (const m of bms) {
+    const it = el("div", "item");
+    it.append(el("div", "", m.name || m.words));
+    it.append(el("div", "sub", (m.title || "") + " · " + pctOf(m) + "%"));
+    const ops = el("div", "ops");
+    const ren = el("button", "", "Rename");
+    ren.onclick = (ev) => { ev.stopPropagation(); renameBookmark(m); };
+    const del = el("button", "", "Delete");
+    del.onclick = async (ev) => { ev.stopPropagation(); B.rec.marks = marks().filter((x) => x !== m); await saveMarks(); refreshPanel(); updateMarkButton(); };
+    ops.append(ren, del);
+    it.append(ops);
+    it.onclick = () => goAndClose(m.entry, m.line, m.start);
+    box.append(it);
+  }
+}
+function renameBookmark(m) {
+  sheet((box) => {
+    sheetHead(box, "Rename Bookmark");
+    const inp = el("input");
+    inp.value = m.name || m.words;
+    inp.style.width = "100%";
+    box.append(inp);
+    const row = el("div", "row");
+    const ok = el("button", "primary", "Rename");
+    ok.onclick = async () => { m.name = inp.value.trim() || m.name; closeSheet(); await saveMarks(); refreshPanel(); };
+    row.append(ok);
+    box.append(row);
+    setTimeout(() => inp.focus(), 50);
+  });
+}
+function pctOf(m) {
+  const b = B.before.get(m.entry);
+  if (!b) return 0;
+  let c = b.start;
+  for (let i = 0; i < m.line - 1 && i < b.lens.length; i++) c += b.lens[i];
+  return Math.round((c + (m.start || 0)) / B.total * 100);
+}
+function fillHighlights() {
+  const box = $("tab-hl");
+  box.textContent = "";
+  const head = el("div", "heads");
+  for (const [label, fn] of [["Export…", exportNotes], ["Share / Email", shareNotes], ["Print", printNotes]]) {
+    const b = el("button", "", label);
+    b.onclick = fn;
+    head.append(b);
+  }
+  box.append(head);
+  const hls = inOrder(marks().filter((m) => m.kind === "hl" && m.entry));
+  if (!hls.length) { box.append(el("div", "empty", "No highlights or comments yet. Choose words in the text: the colours and Comment appear at the foot.")); return; }
+  let last = null;
+  for (const m of hls) {
+    if (m.title !== last) { box.append(el("div", "find-n", m.title || "")); last = m.title; }
+    const it = el("div", "item");
+    const q = el("div", "q");
+    if (m.colour) { const d = el("span", "dot"); d.style.background = `var(--hl-${m.colour})`; q.append(d); }
+    q.append("“" + m.words.slice(0, 240) + (m.words.length > 240 ? "…" : "") + "”");
+    it.append(q);
+    if (m.text) it.append(el("div", "c", m.text));
+    const ops = el("div", "ops");
+    const ed = el("button", "", m.text ? "Edit Comment" : "Comment");
+    ed.onclick = (ev) => { ev.stopPropagation(); commentSheet(m); };
+    const del = el("button", "", "Delete");
+    del.onclick = async (ev) => { ev.stopPropagation(); B.rec.marks = marks().filter((x) => x !== m); paintMarks(); await saveMarks(); refreshPanel(); };
+    ops.append(ed, del);
+    it.append(ops);
+    it.onclick = () => goAndClose(m.entry, m.line, m.start);
+    box.append(it);
+  }
+}
+function find(q) {
+  const out = $("find-out");
+  out.textContent = "";
+  q = q.trim();
+  if (CSS.highlights) CSS.highlights.delete("rr-find");
+  if (q.length < 2) return;
+  const lq = q.toLocaleLowerCase();
+  const hits = [];
+  for (const e of B.entries) {
+    lineEls(e.id).forEach((ln, i) => {
+      const t = lineText(ln);
+      const lt = t.toLocaleLowerCase();
+      for (let k = lt.indexOf(lq); k >= 0 && hits.length < 500; k = lt.indexOf(lq, k + lq.length)) hits.push({ e, line: i, pos: k, t });
+    });
+  }
+  out.append(el("div", "find-n", hits.length >= 500 ? "500 or more found" : hits.length + " found"));
+  let last = null;
+  for (const h of hits) {
+    if (h.e !== last) { out.append(el("div", "find-n", h.e.title)); last = h.e; }
+    const it = el("div", "item find-hit");
+    const a = Math.max(0, h.pos - 50), b = Math.min(h.t.length, h.pos + q.length + 70);
+    it.append((a ? "…" : "") + h.t.slice(a, h.pos).replace(/[^]*/g, ""));
+    it.append(el("b", "", h.t.slice(h.pos, h.pos + q.length)));
+    it.append(h.t.slice(h.pos + q.length, b).replace(/[^]*/g, "") + (b < h.t.length ? "…" : ""));
+    it.onclick = () => {
+      goAndClose(h.e.id, h.line, h.pos);
+      const ln = lineEls(h.e.id)[h.line];
+      const r = document.createRange();
+      try { r.setStart(...pointAt(ln, h.pos)); r.setEnd(...pointAt(ln, h.pos + q.length)); if (CSS.highlights) CSS.highlights.set("rr-find", new Highlight(r)); } catch (e) { /* found */ }
+    };
+    out.append(it);
+  }
+}
+
+// ------------------------------------------------------------------ export: Word, Markdown, text; share; print
+function notesMarkdown() {
+  const rec = B.rec;
+  let s = "# " + (rec.title || rec.name) + "\n\n" + (rec.author ? "*" + rec.author + "*\n\n" : "") + "## Highlights and Comments\n\n";
+  let last = null;
+  for (const m of inOrder(marks().filter((x) => x.kind === "hl" && x.entry))) {
+    if (m.title !== last) { s += "### " + (m.title || "") + "\n\n"; last = m.title; }
+    s += "> " + m.words.replace(/[^]*/g, "").replace(/\n/g, " ") + "\n\n";
+    if (m.text) s += m.text + "\n\n";
+  }
+  const bms = inOrder(marks().filter((x) => x.kind === "bm" && x.entry));
+  if (bms.length) { s += "## Bookmarks\n\n"; for (const m of bms) s += "- " + (m.name || m.words) + "\n"; }
+  return s;
+}
+const notesText = () => notesMarkdown().replace(/^#+ /gm, "").replace(/^> /gm, "“").replace(/(“[^\n]*)$/gm, "$1”").replace(/\*/g, "");
+async function exportNotes() {
+  const v = await ask("Export Highlights and Comments", "As a Word document, Markdown or plain text, chapter by chapter, with your bookmarks.", [["Text", "txt"], ["Markdown", "md"], ["Word", "docx", true]]);
+  if (!v) return;
+  const base = safeName((B.rec.title || "book") + " - highlights");
+  if (v === "md") return giveFile(new Blob([notesMarkdown()], { type: "text/markdown" }), base + ".md");
+  if (v === "txt") return giveFile(new Blob([notesText()], { type: "text/plain" }), base + ".txt");
+  try {
+    const blob = await wordio.writeDocx(md.parse(notesMarkdown()), async () => null, B.rec.title || "", "Cambria", {});
+    giveFile(blob, base + ".docx");
+  } catch (e) { toast("The Word document couldn't be made: " + ((e && e.message) || e), 4000); }
+}
+async function shareNotes() {
+  const v = await ask("Share or Email", "Your highlights and comments, as text in the message or as a Word document attached.", [["As a Word File", "file"], ["As Text", "text", true]]);
+  if (v === "text") giveText(notesText(), (B.rec.title || "") + " — highlights and comments");
+  else if (v === "file") {
+    const blob = await wordio.writeDocx(md.parse(notesMarkdown()), async () => null, B.rec.title || "", "Cambria", {});
+    giveFile(blob, safeName((B.rec.title || "book") + " - highlights") + ".docx");
+  }
+}
+function printNotes() {
+  const pa = $("printarea");
+  pa.textContent = "";
+  pa.append(el("h1", "", B.rec.title || ""));
+  pa.append(el("div", "src", (B.rec.author || "") + " — highlights and comments"));
+  let last = null;
+  for (const m of inOrder(marks().filter((x) => x.kind === "hl" && x.entry))) {
+    if (m.title !== last) { pa.append(el("h2", "", m.title || "")); last = m.title; }
+    pa.append(el("p", "", "“" + m.words.replace(/[^]*/g, "") + "”"));
+    if (m.text) pa.append(el("div", "c", m.text));
+  }
+  window.print();
+}
+// the book's marks as Ross Writer and RW-Draft keep them (<book>.epub.notes), and back
+async function saveNotesFile() {
+  const data = { format: "ross-book-notes", version: 1, book: { file: B.rec.name, title: B.rec.title, author: B.rec.author || "" },
+    saved: new Date().toISOString(), marks: marks(), last: B.rec.place || null };
+  giveFile(new Blob([JSON.stringify(data, null, 1)], { type: "application/json" }), B.rec.name + ".notes");
+}
+async function loadNotesFile(file) {
+  try {
+    const data = JSON.parse(await file.text());
+    if (!data || !Array.isArray(data.marks)) throw new Error("not a book's notes file");
+    const have = new Set(marks().map((m) => m.id));
+    let n = 0;
+    for (const m of data.marks) {
+      if (have.has(m.id)) continue;
+      if (!m.entry && m.words) placeLoose(m);
+      marks().push(m);
+      n++;
+    }
+    await saveMarks();
+    paintMarks();
+    refreshPanel();
+    toast(n ? n + " mark" + (n === 1 ? "" : "s") + " brought in." : "Nothing new in it.");
+  } catch (e) { toast("That file couldn't be read: " + ((e && e.message) || e), 3000); }
+}
+// a mark from Ross Writer (its words, its chapter's file or title, which time they come): its place here
+function placeLoose(m) {
+  const named = B.entries.filter((e) => (m.file && e.file === m.file) || (m.title && e.title === m.title));
+  let left = m.nth || 0;
+  for (const e of [...named, ...B.entries]) {
+    const ls = lineEls(e.id);
+    for (let i = 1; i < ls.length; i++) {
+      const t = lineText(ls[i]);
+      for (let k = t.indexOf(m.words); k >= 0; k = t.indexOf(m.words, k + 1)) {
+        if (named.includes(e) && left-- > 0) continue;
+        m.entry = e.id; m.line = i; m.start = k; m.end = k + m.words.length; m.title = m.title || e.title;
+        return true;
+      }
+    }
+  }
+  return false;
+}
+
+// ------------------------------------------------------------------ read aloud
+let speaking = null;
+function speakFrom(entry, line) {
+  if (!("speechSynthesis" in window)) { toast("This device can't read aloud."); return; }
+  stopSpeaking();
+  const voice = speechSynthesis.getVoices().find((v) => /en[-_]GB/i.test(v.lang)) || speechSynthesis.getVoices().find((v) => /^en/i.test(v.lang));
+  speaking = { entry, line, voice, paused: false };
+  $("speakbar").hidden = false;
+  $("speak-pause").textContent = "Pause";
+  const say = () => {
+    if (!speaking) return;
+    const ls = lineEls(speaking.entry);
+    if (speaking.line >= ls.length || speaking.line < 1) {
+      const i = B.entries.findIndex((e) => e.id === speaking.entry);
+      if (speaking.line < 1 && ls.length > 1) speaking.line = 1;
+      else if (i < B.entries.length - 1) { speaking.entry = B.entries[i + 1].id; speaking.line = 1; }
+      else { stopSpeaking(); return; }
+      return say();
+    }
+    const ln = ls[speaking.line];
+    const text = lineText(ln).replace(/[^]*/g, "").replace(OBJ, "").trim();
+    for (const x of $("book").querySelectorAll(".spk")) x.classList.remove("spk");
+    if (!text) { speaking.line++; return say(); }
+    ln.classList.add("spk");
+    goTo(speaking.entry, speaking.line, 0, false);
+    const u = new SpeechSynthesisUtterance(text);
+    if (speaking.voice) u.voice = speaking.voice;
+    u.lang = (speaking.voice && speaking.voice.lang) || "en-GB";
+    u.onend = () => { if (speaking) { speaking.line++; say(); } };
+    speechSynthesis.speak(u);
+  };
+  say();
+}
+function stopSpeaking() {
+  speaking = null;
+  if ("speechSynthesis" in window) speechSynthesis.cancel();
+  $("speakbar").hidden = true;
+  for (const x of document.querySelectorAll("#book .spk")) x.classList.remove("spk");
+}
+
+// ------------------------------------------------------------------ the screen kept awake while reading
+let lock = null;
+async function wakeOn() {
+  if (!S.awake || !("wakeLock" in navigator) || lock) return;
+  try { lock = await navigator.wakeLock.request("screen"); lock.addEventListener("release", () => { lock = null; }); } catch (e) { lock = null; }
+}
+function wakeOff() { if (lock) { lock.release().catch(() => {}); lock = null; } }
+document.addEventListener("visibilitychange", () => { if (document.visibilityState === "visible" && !$("reader").hidden) wakeOn(); else savePlace(); });
+
+// ------------------------------------------------------------------ Aa: text and page
+function lookSheet() {
+  sheet((box) => {
+    sheetHead(box, "Text and Page");
+    const seg = (label, opts, value, set) => {
+      const row = el("div", "row");
+      row.append(el("label", "", label));
+      const s = el("div", "seg");
+      for (const [v, l] of opts) {
+        const b = el("button", v === value ? "on" : "", l);
+        b.onclick = () => { set(v); lookSheet(); };
+        s.append(b);
+      }
+      row.append(s);
+      box.append(row);
+    };
+    const keep = (fn) => (v) => { const at = held(); fn(v); applyLook(); saveSettings(); layout(); if (at) goTo(at.entry, at.line, at.pos); paintMarks(); };
+    seg("Theme", [["light", "Light"], ["sepia", "Sepia"], ["dark", "Dark"]], S.theme, keep((v) => { S.theme = v; }));
+    const sz = el("div", "row");
+    sz.append(el("label", "", "Text size"));
+    const minus = el("button", "", "A−"), plus = el("button", "", "A+");
+    minus.onclick = () => { zoom(-1); lookSheet(); };
+    plus.onclick = () => { zoom(1); lookSheet(); };
+    sz.append(minus, el("span", "", S.size + " pt"), plus, el("span", "sub", "(or pinch the text)"));
+    box.append(sz);
+    const fr = el("div", "row");
+    fr.append(el("label", "", "Typeface"));
+    const sel = el("select");
+    for (const [v, l] of FONTS) { const o = el("option", "", l); o.value = v; o.selected = v === S.font; sel.append(o); }
+    sel.onchange = () => keep((v) => { S.font = v; })(sel.value);
+    fr.append(sel);
+    box.append(fr);
+    seg("Alignment", [["justify", "Justified"], ["left", "Left"]], S.align, keep((v) => { S.align = v; }));
+    seg("Line spacing", [[1.35, "Close"], [1.55, "Normal"], [1.8, "Wide"]], S.lh, keep((v) => { S.lh = v; }));
+    seg("Margins", [[3, "Narrow"], [6, "Normal"], [11, "Wide"]], S.margin, keep((v) => { S.margin = v; }));
+    seg("Reading", [["paged", "Pages"], ["scroll", "Scrolling"]], S.mode, (v) => setMode(v));
+    const hl = el("div", "row");
+    hl.append(el("label", "", "Highlight"));
+    const sw = el("div", "swatches");
+    for (const [c, label] of COLOURS) {
+      const b = el("button", "sw" + (S.hl === c ? " chosen" : ""));
+      b.style.background = `var(--hl-${c})`;
+      b.title = label;
+      b.onclick = () => { S.hl = c; saveSettings(); lookSheet(); };
+      sw.append(b);
+    }
+    hl.append(sw);
+    box.append(hl);
+  });
+}
+
+// ------------------------------------------------------------------ ⋮: more
+function moreSheet() {
+  sheet((box) => {
+    sheetHead(box, "More");
+    const m = el("div", "menu");
+    const item = (label, fn, hint) => { const b = el("button", "", label); b.onclick = () => { closeSheet(); fn(); }; m.append(b); if (hint) m.append(el("div", "hint", hint)); };
+    const pdf = B.rec && B.rec.kind === "pdf";
+    if (!pdf) {
+      item("Read Aloud from Here", () => { const at = anchor(); if (at) speakFrom(at.entry, Math.max(1, at.line)); });
+      item("Export Highlights and Comments…", exportNotes, "Word, Markdown or text, chapter by chapter");
+      item("Share or Email Highlights and Comments…", shareNotes);
+      item("Print Highlights and Comments", printNotes);
+      item("Save Notes for Ross Writer (" + (B.rec ? B.rec.name : "book") + ".notes)", saveNotesFile,
+        "Put it beside the book on your computer: Ross Writer and RW-Draft open the book with these marks");
+      item("Bring In a Notes File…", () => $("notesfile").click(), "Marks made in Ross Writer or RW-Draft (the book's .notes file)");
+    }
+    item((S.awake ? "✓ " : "") + "Keep the Screen On While Reading", () => { S.awake = !S.awake; saveSettings(); if (S.awake) wakeOn(); else wakeOff(); });
+    item("Your Name for Comments…", nameSheet);
+    item("About Ross Reader", aboutSheet);
+    box.append(m);
+  });
+}
+function nameSheet() {
+  sheet((box) => {
+    sheetHead(box, "Your Name for Comments");
+    const inp = el("input");
+    inp.value = S.author || "";
+    inp.placeholder = "Your name";
+    inp.style.width = "100%";
+    box.append(inp);
+    const row = el("div", "row");
+    const ok = el("button", "primary", "Save");
+    ok.onclick = () => { S.author = inp.value.trim(); saveSettings(); closeSheet(); };
+    row.append(ok);
+    box.append(row);
+  });
+}
+function aboutSheet() {
+  sheet((box) => {
+    sheetHead(box, "Ross Reader " + VERSION);
+    box.append(el("p", "", "An e-book and PDF reader. Your books, your place in each, and your highlights, comments and bookmarks are kept on this device and work offline."));
+    box.append(el("p", "", "Tap the left or right edge, or swipe, to turn the page; tap the middle to hide the bars. Pinch the text, or Aa, to change its size: it rewraps to the screen. Choose words for the highlight colours, Comment, Copy, Share or Email, Print, Save and Read Aloud."));
+    box.append(el("p", "", "Keys: ← → turn pages · Ctrl+F find · Ctrl+B bookmark · Ctrl+ + / − text size · Esc close."));
+  });
+}
+
+// ------------------------------------------------------------------ PDFs: RW-Draft's PDF reader
+async function openPdf(rec, file) {
+  $("pages").hidden = true;
+  for (const b of ["b-panel", "b-search", "b-mark", "b-look"]) $(b).hidden = true;
+  $("foot").hidden = true;
+  const box = $("pdfbox");
+  box.hidden = false;
+  const R = await import("./research.js");
+  const f = file instanceof File ? file : new File([file], rec.name, { type: "application/pdf" });
+  B.pdf = await R.showPdf(box, f, {
+    hlColour: S.hl, onHlColour: (c) => { S.hl = c; saveSettings(); },
+    toast, ask: (title, body, buttons) => ask(title, body, buttons),
+    author: async () => S.author || "",
+    saveBack: async (bytes) => { const nf = new File([bytes], rec.name, { type: "application/pdf" }); await dbPut("files", nf, rec.id); return rec.name + " (in Ross Reader)"; },
+    save: async (blob, name) => giveFile(blob, name, false) ? name : null,
+    share: (fl) => giveFile(fl, fl.name),
+    wordDoc: async (lines, base) => { const blob = await wordio.writeDocx(lines, async () => null, base); return giveFile(blob, safeName(base) + ".docx"); },
+  });
+}
+
+// ------------------------------------------------------------------ start
+async function start() {
+  await loadSettings();
+  applyLook();
+  rigTouch();
+  rigSelection();
+  $("lib-open").onclick = () => $("file").click();
+  $("file").onchange = (e) => { const f = e.target.files[0]; e.target.value = ""; addFile(f); };
+  $("notesfile").onchange = (e) => { const f = e.target.files[0]; e.target.value = ""; if (f) loadNotesFile(f); };
+  $("lib-more").onclick = () => { sheet((box) => { sheetHead(box, "Ross Reader"); const m = el("div", "menu");
+    for (const [v, l] of [["light", "Light"], ["sepia", "Sepia"], ["dark", "Dark"]]) { const b = el("button", "", (S.theme === v ? "✓ " : "") + l); b.onclick = () => { S.theme = v; applyLook(); saveSettings(); closeSheet(); }; m.append(b); }
+    const n = el("button", "", "Your Name for Comments…"); n.onclick = nameSheet; m.append(n);
+    const a = el("button", "", "About Ross Reader"); a.onclick = aboutSheet; m.append(a);
+    box.append(m); }); };
+  $("back").onclick = () => { savePlace(); history.back(); };
+  window.addEventListener("popstate", () => { if (!$("reader").hidden) { savePlace(); showLibrary(); } });
+  $("b-panel").onclick = () => togglePanel();
+  $("panel-close").onclick = () => togglePanel(false);
+  for (const b of $("panel").querySelectorAll(".tabs button[data-tab]")) b.onclick = () => { tab = b.dataset.tab; refreshPanel(); if (tab === "find") $("find-q").focus(); };
+  $("b-search").onclick = () => togglePanel(true, "find");
+  $("find-go").onclick = () => find($("find-q").value);
+  $("find-q").onkeydown = (e) => { if (e.key === "Enter") find($("find-q").value); };
+  $("b-mark").onclick = () => toggleBookmark();
+  $("b-look").onclick = () => ($("sheet").hidden ? lookSheet() : closeSheet());
+  $("b-more").onclick = () => moreSheet();
+  $("speak-stop").onclick = stopSpeaking;
+  $("speak-pause").onclick = () => {
+    if (!speaking) return;
+    if (speechSynthesis.paused) { speechSynthesis.resume(); $("speak-pause").textContent = "Pause"; }
+    else { speechSynthesis.pause(); $("speak-pause").textContent = "Resume"; }
+  };
+  // the panel's width: drag its edge (remembered)
+  const grip = $("panel-grip");
+  grip.onpointerdown = (e) => {
+    grip.setPointerCapture(e.pointerId);
+    const x0 = e.clientX, w0 = $("panel").offsetWidth;
+    grip.onpointermove = (ev) => { S.panelW = Math.max(220, Math.min(window.innerWidth * 0.6, w0 + ev.clientX - x0)); applyLook(); };
+    grip.onpointerup = () => { grip.onpointermove = null; saveSettings(); if (B.book) { const at = anchor(); layout(); if (at) goTo(at.entry, at.line, at.pos, false); } };
+  };
+  // a book handed over by the system (Open with…): launchQueue
+  if ("launchQueue" in window) {
+    window.launchQueue.setConsumer(async (params) => { for (const h of params.files || []) { try { await addFile(await h.getFile()); } catch (e) { /* not that one */ } } });
+  }
+  if ("serviceWorker" in navigator) navigator.serviceWorker.register("sw.js").catch(() => {});
+  await showLibrary();
+  // the book you were reading, as you left it
+  const books = (await dbAll("books")).sort((a, b) => (b.opened || 0) - (a.opened || 0));
+  const last = await dbGet("kv", "reading");
+  if (last && books.some((b) => b.id === last)) openBook(last);
+}
+const _open = openBook;
+window.addEventListener("pagehide", () => savePlace());
+window.RR = { S, B, openBook: _open, addFile, goTo, next, prev, anchor, highlight, toggleBookmark, setMode, zoom, find, marks, exportNotes, notesMarkdown, loadNotesFile, placeLoose, showLibrary, lineText, chosen };
+start();

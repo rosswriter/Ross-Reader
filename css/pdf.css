@@ -1,0 +1,111 @@
+/* The PDF reader's look (from RW-Draft's css/app.css) */
+.pdfbox { min-height: 100%; }
+.pdfview { display: flex; flex-direction: column; min-height: 100%; background: #6b6f76; }
+.pdfview .pdfbar { position: sticky; top: 0; z-index: 2; display: flex; align-items: center; gap: 6px; padding: 6px 10px;
+  background: var(--ui); border-bottom: 1px solid var(--line); font-size: 13px; }
+.pdfview .pdfbar .pdfinfo { margin-right: auto; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; color: var(--ui-muted); }
+.pdfview .pdfbar button { font: inherit; padding: 3px 10px; border-radius: 6px; border: 1px solid var(--line); background: var(--ui2); color: var(--ui-ink); cursor: pointer; min-width: 34px; }
+.pdfview .pdfpages { display: flex; flex-direction: column; align-items: center; gap: 12px; padding: 12px; overflow-x: auto; }
+.pdfview .pdfpage { position: relative; background: #fff; box-shadow: 0 2px 8px rgba(0,0,0,.35); flex: none; }
+.pdfview .pdfpage canvas { display: block; width: 100%; height: 100%; }
+.pdfview .pdfbar { flex-wrap: wrap; }
+.pdfview .pdfbar .pdfpg { white-space: nowrap; color: var(--ui-muted); }
+.pdfview .pdfbar .pdfpg input { width: 3.2em; text-align: center; font: inherit; padding: 2px 4px; border-radius: 5px;
+  border: 1px solid var(--line); background: var(--ui2); color: var(--ui-ink); }
+.pdfview .pdfbar .pdffind { width: 12em; font: inherit; padding: 3px 8px; border-radius: 6px; border: 1px solid var(--line);
+  background: var(--ui2); color: var(--ui-ink); }
+.pdfview .pdfbar .pdfcount { min-width: 5em; color: var(--ui-muted); white-space: nowrap; }
+.pdfview .pdfbar .pdfclose { margin-left: 6px; }
+.pdfview .pdfnote { background: #fff4d6; color: #5a4300; border-bottom: 1px solid #e0c97a; padding: 6px 12px; font-size: 13px; }
+.pdfview .textLayer { position: absolute; text-align: initial; inset: 0; overflow: clip; opacity: 1; line-height: 1;
+  text-size-adjust: none; -webkit-text-size-adjust: none; forced-color-adjust: none; transform-origin: 0 0; caret-color: CanvasText; z-index: 0;
+  --min-font-size: 1; --text-scale-factor: calc(var(--total-scale-factor) * var(--min-font-size)); --min-font-size-inv: calc(1 / var(--min-font-size)); }
+.pdfview .textLayer :is(span, br) { color: transparent; position: absolute; white-space: pre; cursor: text; transform-origin: 0% 0%; }
+.pdfview .textLayer > :not(.markedContent), .pdfview .textLayer .markedContent span:not(.markedContent) { z-index: 1;
+  --font-height: 0; font-size: calc(var(--text-scale-factor) * var(--font-height)); --scale-x: 1; --rotate: 0deg;
+  transform: rotate(var(--rotate)) scaleX(var(--scale-x)) scale(var(--min-font-size-inv)); }
+.pdfview .textLayer .markedContent { display: contents; }
+.pdfview .textLayer span[role="img"] { user-select: none; cursor: default; }
+.pdfview .textLayer ::selection { background: rgba(0, 90, 255, .3); }
+.pdfview .textLayer br::selection { background: transparent; }
+.pdfview .textLayer .endOfContent { display: block; position: absolute; inset: 100% 0 0; z-index: 0; cursor: default; user-select: none; }
+.pdfview .textLayer.selecting .endOfContent { top: 0; }
+.pdfview .textLayer .pdffound { position: static; font-size: inherit; transform: none; color: transparent; background: rgba(255, 200, 0, .5); border-radius: 2px; }
+.pdfview .textLayer .pdffound.pdfcur { background: rgba(255, 120, 0, .6); }
+.pdfmenu { position: fixed; z-index: 1000; display: flex; flex-direction: column; min-width: 220px; padding: 4px;
+  background: var(--ui); color: var(--ui-ink); border: 1px solid var(--line); border-radius: 8px; box-shadow: 0 6px 18px rgba(0,0,0,.3); }
+.pdfmenu button { font: inherit; text-align: left; padding: 7px 12px; border: 0; border-radius: 5px; background: none; color: inherit; cursor: pointer; }
+.pdfmenu button:hover, .pdfmenu button:focus { background: var(--ui2); }
+.pdfpics label { display: block; margin: 4px 0; }
+.pdfpics p label { display: inline; margin-right: 10px; }
+.pdfview .pdfbody { display: flex; align-items: flex-start; gap: 0; }
+.pdfview .pdfbody .pdfpages { flex: 1; min-width: 0; }
+.pdfview .pdfside { position: sticky; top: 44px; width: 290px; flex: none; max-height: calc(100vh - 150px); overflow: auto;
+  background: var(--ui); color: var(--ui-ink); border-left: 1px solid var(--line); font-size: 13px; padding: 8px; box-sizing: border-box; }
+.pdfview .pdfsidehead { color: var(--ui-muted); margin: 2px 2px 8px; }
+.pdfview .pdfsideexport { display: block; width: 100%; margin: 0 0 8px; font: inherit; padding: 5px 8px; border-radius: 6px;
+  border: 1px solid var(--line); background: var(--ui2); color: var(--ui-ink); cursor: pointer; }
+.pdfview .pdfsideitem { border: 1px solid var(--line); border-radius: 7px; padding: 6px 8px; margin-bottom: 6px; background: var(--ui2); cursor: pointer; }
+.pdfview .pdfsidetop { color: var(--ui-muted); display: flex; align-items: center; gap: 6px; }
+.pdfview .pdfsidewords { margin-top: 4px; font-style: italic; }
+.pdfview .pdfsidesaid { margin-top: 4px; white-space: pre-wrap; }
+.pdfview .pdfsidebtns { margin-top: 5px; display: flex; gap: 6px; }
+.pdfview .pdfsidebtns button { font: inherit; font-size: 12px; padding: 2px 8px; border-radius: 5px; border: 1px solid var(--line); background: var(--ui); color: var(--ui-ink); cursor: pointer; }
+.pdfsw { display: inline-block; width: 13px; height: 13px; border-radius: 3px; border: 1px solid rgba(0,0,0,.25); vertical-align: -2px; flex: none; }
+.pdfview .pdfbar .pdfhl .pdfsw { margin-right: 5px; }
+.pdfview .pdfbar .pdfhlc { min-width: 22px; padding: 3px 5px; margin-left: -4px; }
+.pdfview .pdfbar button:disabled { opacity: .45; cursor: default; }
+.pdfview .pdfmarks { position: absolute; inset: 0; pointer-events: none; }
+.pdfview .pdfmark { position: absolute; }
+.pdfview .pdfmark-highlight { background: var(--mc); mix-blend-mode: multiply; opacity: .55; border-radius: 2px; }
+.pdfview .pdfmark-underline, .pdfview .pdfmark-squiggly { border-bottom: 2px solid var(--mc); }
+.pdfview .pdfmark-strikeout { background: linear-gradient(transparent 46%, var(--mc) 46%, var(--mc) 58%, transparent 58%); }
+.pdfview .pdfmark.pdfflash, .pdfview .pdfnoteicon.pdfflash { outline: 3px solid #e65100; opacity: .9; }
+.pdfview .pdfnoteicon, .pdfview .pdfsaid { position: absolute; pointer-events: auto; transform: translate(0, 0); cursor: pointer;
+  border: 1px solid rgba(0,0,0,.35); border-radius: 4px; font-size: 13px; line-height: 1; padding: 3px 4px; color: #333; z-index: 3; }
+.pdfview .pdfsaid { background: #fff8c4; transform: translate(-30%, -70%); padding: 1px 2px; font-size: 12px; }
+.pdfview.pdfplacing .pdfpage { cursor: crosshair; }
+.pdfview.pdfplacing .textLayer span { cursor: crosshair; }
+.pdfmenu .pdfmenucolours { display: flex; gap: 6px; padding: 4px 12px 6px; }
+.pdfmenu .pdfmenucolours .pdfsw { width: 24px; height: 24px; padding: 0; border-radius: 5px; cursor: pointer; }
+.pdfcomment blockquote { margin: 0 0 8px; padding: 6px 10px; border-left: 3px solid #f0c000; background: rgba(240,192,0,.1); font-style: italic; }
+.pdfcomment textarea { width: 100%; box-sizing: border-box; font: inherit; padding: 6px; border-radius: 6px; border: 1px solid var(--line); }
+#reader .pdfscroll { flex: 1; overflow: auto; }
+
+/* Present (present.js) */
+.present { position: fixed; inset: 0; z-index: 2000; display: flex; flex-direction: column; background: #000; outline: none;
+  -webkit-user-select: none; user-select: none; }
+.present .pstage { position: relative; flex: 1; min-height: 0; overflow: hidden; }
+.present .pink { position: absolute; display: block; }
+.present .pslide { position: absolute; inset: 0; overflow: hidden; }
+.present .ppage { position: absolute; left: 0; top: 0; transform-origin: 0 0; will-change: transform; }
+.present .ppage[hidden], .present .ppage canvas[hidden] { display: none; }
+.present .ppage canvas { position: absolute; display: block; }
+.present .pink { touch-action: none; cursor: crosshair; }
+.present[data-tool="hand"] .pink { cursor: default; }
+.present.zoomed[data-tool="hand"] .pink { cursor: grab; }
+.present .pscroll { position: absolute; z-index: 2; background: rgba(0,0,0,.12); border-radius: 9px; touch-action: none; }
+.present .pscroll[hidden] { display: none; }
+.present .pscrollx { left: 8px; right: 30px; bottom: 6px; height: 18px; }
+.present .pscrolly { top: 8px; bottom: 30px; right: 6px; width: 18px; }
+.present .pscroll > div { position: absolute; background: rgba(30,30,36,.6); box-shadow: 0 0 0 1.5px rgba(255,255,255,.85); border-radius: 9px; min-width: 40px; min-height: 40px; }
+.present .pscrollx > div { top: 0; bottom: 0; }
+.present .pscrolly > div { left: 0; right: 0; }
+.present .pscroll:hover > div { background: rgba(30,30,36,.8); }
+.present .pbar .pzoom { font-size: 15px; min-width: 60px; font-variant-numeric: tabular-nums; }
+.present[data-tool="erase"] .pink { cursor: cell; }
+.present .pbar { flex: none; display: flex; flex-wrap: wrap; justify-content: center; align-items: center; gap: 2px; padding: 4px 8px calc(4px + env(safe-area-inset-bottom));
+  background: #16151a; color: #e8e3d9; font: 15px system-ui, sans-serif; }
+.present .pbar button, .present .pbar select { flex: none; min-width: 42px; height: 44px; padding: 0 8px; border: 0; border-radius: 8px;
+  background: transparent; color: inherit; font: inherit; font-size: 20px; cursor: pointer; }
+.present .pbar select { font-size: 15px; background: #2a2930; }
+.present .pbar button:hover { background: #2a2930; }
+.present .pbar button.on { background: #3d6fb6; color: #fff; }
+.present .pbar [data-a="clear"], .present .pbar .pdone { font-size: 15px; }
+.present .pbar .pdone { background: #2a2930; }
+.present .pnum { flex: none; min-width: 56px; text-align: center; font-variant-numeric: tabular-nums; }
+.present .ptools, .present .pinks { display: flex; gap: 2px; }
+.present .psep { flex: none; width: 1px; height: 28px; margin: 0 4px; background: #3a3940; }
+.present .pinkc { min-width: 30px !important; width: 30px; height: 30px !important; padding: 0 !important; margin: 7px 3px;
+  border-radius: 50% !important; box-shadow: inset 0 0 0 2px rgba(255,255,255,.25); }
+.present .pinkc.on { box-shadow: 0 0 0 3px #16151a, 0 0 0 5px #fff; background-clip: padding-box; }

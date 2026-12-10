@@ -1,0 +1,94 @@
+<!doctype html>
+<html lang="en-GB">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, maximum-scale=1, user-scalable=no, viewport-fit=cover">
+<title>Ross Reader</title>
+<meta name="theme-color" content="#f7f3ea">
+<link rel="manifest" href="manifest.webmanifest">
+<link rel="icon" href="icons/icon-192.png">
+<link rel="apple-touch-icon" href="icons/icon-192.png">
+<link rel="stylesheet" href="css/reader.css?v=1.0.0">
+<link rel="stylesheet" href="css/pdf.css?v=1.0.0">
+</head>
+<body class="light">
+<div id="app">
+
+  <!-- the library: your books, most recent first -->
+  <section id="library">
+    <header class="bar">
+      <div class="brand"><img src="icons/icon-192.png" alt=""><span>Ross Reader</span></div>
+      <button id="lib-open" class="primary">Open a Book…</button>
+      <button id="lib-more" class="icon" title="Settings and help" aria-label="Settings and help">⋮</button>
+    </header>
+    <div id="shelf"></div>
+    <div id="shelf-empty" hidden>
+      <p class="big">No books yet.</p>
+      <p>Press <b>Open a Book…</b> and choose an e-book (EPUB) or a PDF on this device. It's kept here, with your place, highlights, comments and bookmarks, and works without the internet.</p>
+    </div>
+    <input id="file" type="file" accept=".epub,.pdf,application/epub+zip,application/pdf" hidden>
+    <input id="notesfile" type="file" accept=".notes,.json,application/json" hidden>
+  </section>
+
+  <!-- reading -->
+  <section id="reader" hidden>
+    <header class="bar" id="topbar">
+      <button id="back" class="icon" title="Library" aria-label="Library">‹</button>
+      <div class="booktitle"><span id="bk-title"></span><small id="bk-chapter"></small></div>
+      <button id="b-panel" class="icon" title="Contents, bookmarks, highlights (C)" aria-label="Contents">☰</button>
+      <button id="b-search" class="icon" title="Find in the book (Ctrl+F)" aria-label="Find">⌕</button>
+      <button id="b-mark" class="icon" title="Bookmark this page (Ctrl+B)" aria-label="Bookmark">🔖︎</button>
+      <button id="b-look" class="icon" title="Text and page" aria-label="Text and page">Aa</button>
+      <button id="b-more" class="icon" title="More" aria-label="More">⋮</button>
+    </header>
+    <div id="body">
+      <aside id="panel" hidden>
+        <div class="tabs">
+          <button data-tab="toc" class="on">Contents</button>
+          <button data-tab="bm">Bookmarks</button>
+          <button data-tab="hl">Highlights</button>
+          <button data-tab="find">Find</button>
+          <button id="panel-close" class="icon" aria-label="Close">✕</button>
+        </div>
+        <div id="tab-toc" class="tab"></div>
+        <div id="tab-bm" class="tab" hidden></div>
+        <div id="tab-hl" class="tab" hidden></div>
+        <div id="tab-find" class="tab" hidden>
+          <div class="findrow"><input id="find-q" type="search" placeholder="Find in the book" autocomplete="off"><button id="find-go">Find</button></div>
+          <div id="find-out"></div>
+        </div>
+      </aside>
+      <div id="panel-grip" hidden title="Drag to resize"></div>
+      <main id="view">
+        <div id="pages"><article id="book" lang="en"></article></div>
+        <div id="pdfbox" hidden></div>
+        <div class="edge left" aria-hidden="true"></div>
+        <div class="edge right" aria-hidden="true"></div>
+      </main>
+    </div>
+    <!-- the foot: where you are; or, with words chosen, what to do with them -->
+    <footer id="foot">
+      <div id="progress"><div id="progress-fill"></div></div>
+      <div id="status"><span id="st-chapter"></span><span id="st-pct"></span></div>
+    </footer>
+    <footer id="selbar" hidden>
+      <div class="swatches" id="sel-colours"></div>
+      <button id="sel-note">Comment</button>
+      <button id="sel-copy">Copy</button>
+      <button id="sel-share">Share / Email</button>
+      <button id="sel-print">Print</button>
+      <button id="sel-save">Save</button>
+      <button id="sel-speak">Read Aloud</button>
+      <button id="sel-off" hidden>Remove Highlight</button>
+    </footer>
+    <!-- docked sheets: text and page, more, a footnote, a comment -->
+    <div id="sheet" hidden><div class="sheet-in" id="sheet-in"></div></div>
+    <div id="speakbar" hidden><span>Reading aloud…</span><button id="speak-pause">Pause</button><button id="speak-stop">Stop</button></div>
+  </section>
+
+  <div id="toast" hidden></div>
+  <div id="printarea" aria-hidden="true"></div>
+</div>
+<script type="module" src="js/reader.js?v=1.0.0"></script>
+</body>
+</html>

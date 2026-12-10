@@ -1,0 +1,65 @@
+# Ross Reader
+
+An e-book (EPUB) and PDF reader for phone and tablet. It has the same outline, bookmarks, highlights, comments and export as Ross Note and RW-Draft.
+
+**Open it:** https://rosswriter.github.io/Ross-Reader/
+
+On a phone or tablet, use the browser's menu and choose *Add to Home screen* or *Install app*. It then opens like any other app and works offline.
+
+## Reading
+
+- **Turning pages:** tap the left or right edge of the screen, or swipe. Ross Reader can also show the book as one continuous scroll instead (Aa ▸ Reading).
+- **Text size:** pinch the text, or use Aa ▸ A− / A+. The text rewraps to the screen, and you stay where you were.
+- **Aa** also sets:
+  - the typeface (Cambria-style Caladea, Literata, Garamond, Lora, Georgia, Inter);
+  - justified or left-aligned text;
+  - line spacing and margins;
+  - light, sepia or dark.
+- **Progress** shows as a percentage at the foot, with the chapter and page.
+- **Bars:** tap the middle of the page to hide or show them.
+- **Footnotes:** tap a footnote number to read the note without losing your page.
+- **Find** (⌕) searches the whole book.
+- **Screen:** it stays on while you read. You can turn this off under ⋮.
+- **Library:** the shelf shows each book's cover and how far you've read. Each book opens at your place.
+
+## Marking
+
+Choose words in the text. A bar appears at the foot with:
+
+- **Colour swatches:** highlight in that colour. Ross Reader remembers the colour you last chose.
+- **Comment**
+- **Copy**
+- **Share / Email**, as text in the message or as a file attached.
+- **Print** the passage.
+- **Save** the passage as a text file.
+- **Read Aloud** from there.
+
+Tap a highlight to change its colour, comment on it, share it or remove it. The bookmark button (🔖) marks the page.
+
+The panel (☰) has four tabs: **Contents**, **Bookmarks**, **Highlights** and **Find**. Under Highlights:
+
+- **Export…** saves all your highlights and comments, chapter by chapter, as Word, Markdown or plain text.
+- **Share / Email** sends them.
+- **Print** prints them.
+
+## With Ross Writer and RW-Draft
+
+⋮ ▸ *Save Notes for Ross Writer* saves the book's marks as `<book>.epub.notes`. Put that file beside the book on your computer, and Ross Writer and RW-Draft will open the book with these marks.
+
+⋮ ▸ *Bring In a Notes File…* brings in marks made there.
+
+## PDFs
+
+PDFs open in RW-Draft's PDF reader. It has:
+
+- highlights, comments and Find;
+- pictures;
+- Present.
+
+Saving writes the changes into the copy kept in Ross Reader. *Save a Copy* gives you the file itself.
+
+## Privacy
+
+Your books and marks never leave your device. They are stored in the browser's storage for this site. Removing a book from the shelf also removes its marks, so save them first if you want them.
+
+Maintainer: Jacob Ross
