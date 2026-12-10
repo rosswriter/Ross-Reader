@@ -5,7 +5,7 @@ import { readEpub } from "./epub.js";
 import * as wordio from "./wordio.js";
 import * as md from "./md.js";
 
-export const VERSION = "1.0.0";
+export const VERSION = "1.0.1";
 const $ = (id) => document.getElementById(id);
 const OBJ = md.OBJ || "￼";
 const NOTE_TOKEN = /([fe]-?\d+)/;
@@ -425,6 +425,7 @@ function layout() {
     book.style.columnWidth = (w - 2 * pad) + "px";
     book.style.columnGap = (2 * pad) + "px";
     book.style.setProperty("--pad", pad + "px");
+  $("reader").style.setProperty("--edge", edgeZone() + "px");
     book.style.width = w + "px";
   } else {
     book.style.columnWidth = "";
@@ -581,8 +582,6 @@ function savePlace() {
 // ------------------------------------------------------------------ touch: tap the edges, swipe, pinch to zoom
 function rigTouch() {
   const v = $("view");
-  $("reader").querySelector(".edge.left").onclick = () => { if (!hasSel()) prev(); };
-  $("reader").querySelector(".edge.right").onclick = () => { if (!hasSel()) next(); };
   let sx = 0, sy = 0, st = 0, pinch = null, moved = false;
   v.addEventListener("touchstart", (e) => {
     if (e.touches.length === 2) {
@@ -622,14 +621,16 @@ function rigTouch() {
   }, { passive: true });
   // a tap in the middle: the bars hidden or shown; on a footnote mark: the note; on a highlight: what to do with it
   v.addEventListener("click", (e) => {
-    if (hasSel()) return;
+    if (hasSel() || Date.now() - lastSel < 500) return;  // a tap that only lets go of chosen words doesn't turn the page
     const fn = e.target.closest && e.target.closest("sup.fn");
     if (fn) { showFootnote(fn); return; }
     if (e.target.closest && e.target.closest("a")) return;
     const m = markAt(e.clientX, e.clientY);
     if (m) { markSheet(m); return; }
-    if (e.target.classList.contains("edge")) return;
     const w = v.clientWidth, x = e.clientX - v.getBoundingClientRect().left;
+    // the page turns only for a tap in the margin beside the text, never on the words themselves
+    if (S.mode === "paged" && x < edgeZone()) { prev(); return; }
+    if (S.mode === "paged" && x > w - edgeZone()) { next(); return; }
     if (x > w * 0.3 && x < w * 0.7) $("reader").classList.toggle("bars-off");
   });
   view().addEventListener("wheel", letGo, { passive: true });
@@ -651,6 +652,12 @@ function rigTouch() {
     else if ((e.ctrlKey || e.metaKey) && (e.key === "+" || e.key === "=")) { e.preventDefault(); zoom(1); }
     else if ((e.ctrlKey || e.metaKey) && e.key === "-") { e.preventDefault(); zoom(-1); }
   });
+}
+// the tap-to-turn strip: the outer part of the margin, kept well clear of the text
+function edgeZone() {
+  const w = view().clientWidth;
+  const pad = Math.max(18, w * S.margin / 100);
+  return Math.max(12, pad - Math.max(8, pad * 0.35));
 }
 function zoom(step) {
   const at = held();
@@ -873,11 +880,13 @@ function showSelbar() {
   }
 }
 function hideSelbar() { $("selbar").hidden = true; if (B.rec && B.rec.kind !== "pdf") $("foot").hidden = false; }
+let lastSel = 0;
 function rigSelection() {
   let t = 0;
   document.addEventListener("selectionchange", () => {
     if ($("reader").hidden || !B.book) return;
     clearTimeout(t);
+    if (hasSel()) lastSel = Date.now();
     t = setTimeout(() => (hasSel() ? showSelbar() : hideSelbar()), 120);
   });
   for (const id of ["sel-note", "sel-copy", "sel-share", "sel-print", "sel-save", "sel-speak"]) $(id).onmousedown = (e) => e.preventDefault();
@@ -1307,7 +1316,7 @@ function aboutSheet() {
   sheet((box) => {
     sheetHead(box, "Ross Reader " + VERSION);
     box.append(el("p", "", "An e-book and PDF reader. Your books, your place in each, and your highlights, comments and bookmarks are kept on this device and work offline."));
-    box.append(el("p", "", "Tap the left or right edge, or swipe, to turn the page; tap the middle to hide the bars. Pinch the text, or Aa, to change its size: it rewraps to the screen. Choose words for the highlight colours, Comment, Copy, Share or Email, Print, Save and Read Aloud."));
+    box.append(el("p", "", "Tap the outer margin at the left or right, or swipe, to turn the page (taps on the words never turn it); tap the middle to hide the bars. Pinch the text, or Aa, to change its size: it rewraps to the screen. Choose words for the highlight colours, Comment, Copy, Share or Email, Print, Save and Read Aloud."));
     box.append(el("p", "", "Keys: ← → turn pages · Ctrl+F find · Ctrl+B bookmark · Ctrl+ + / − text size · Esc close."));
   });
 }

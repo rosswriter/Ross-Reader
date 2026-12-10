@@ -103,7 +103,7 @@ input, select { font: inherit; color: var(--ink); background: var(--paper); bord
 ::highlight(rr-orange) { background-color: var(--hl-orange); color: inherit; }
 ::highlight(rr-note) { text-decoration: underline dotted var(--accent) 2px; text-underline-offset: 3px; }
 ::highlight(rr-find) { background-color: #ff9632; color: #000; }
-.edge { position: absolute; top: 0; bottom: 0; width: 14%; z-index: 2; }
+.edge { position: absolute; top: 0; bottom: 0; width: var(--edge, 12px); z-index: 2; pointer-events: none; }
 .edge.left { left: 0; } .edge.right { right: 0; }
 #reader.scroll .edge { display: none; }
 
