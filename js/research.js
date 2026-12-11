@@ -19,6 +19,35 @@ async function lib() {
   return pdfjs;
 }
 
+// Ross Reader 1.6.0: a PDF's own title and author, and its first page as a cover, for the bookshelf
+export async function pdfInfo(data) {
+  const L = await lib();
+  const doc = await L.getDocument({ data, standardFontDataUrl: new URL("../vendor/pdfjs/standard_fonts/", import.meta.url).href,
+    wasmUrl: new URL("../vendor/pdfjs/wasm/", import.meta.url).href, isEvalSupported: false }).promise;
+  const out = { title: "", author: "", cover: null };
+  try {
+    const m = await doc.getMetadata();
+    const clean = (t) => String(t || "").replace(/\s+/g, " ").trim();
+    let title = clean(m.info && m.info.Title);
+    if (/^(untitled|microsoft word|document\d*|title)\b|\.(docx?|pdf|indd|qxd|rtf)$/i.test(title) || title.length < 2) title = "";
+    out.title = title.replace(/\s+:\s+/, ": ");
+    out.author = clean(m.info && m.info.Author).replace(/,\s*(author|editor|illustrator)\.?$/i, "").replace(/;\s*$/, "");
+    const lf = /^([^,;]+),\s*([^,;]+)$/.exec(out.author);        // "Imani, Blair" shown as "Blair Imani"
+    if (lf) out.author = lf[2] + " " + lf[1];
+  } catch (e) { /* none */ }
+  try {
+    const page = await doc.getPage(1);
+    const vp1 = page.getViewport({ scale: 1 });
+    const vp = page.getViewport({ scale: 260 / vp1.width });
+    const c = document.createElement("canvas");
+    c.width = Math.round(vp.width); c.height = Math.round(vp.height);
+    await page.render({ canvasContext: c.getContext("2d"), viewport: vp }).promise;
+    out.cover = c.toDataURL("image/jpeg", 0.8);
+  } catch (e) { /* no cover */ }
+  doc.destroy();
+  return out;
+}
+
 // Ross Writer 8.18.2's test: Latin-alphabet writing has vowels for a third or more of its letters; scrambled text
 // ("7KH WURXEOH" for "The trouble") far fewer, and is mostly capitals. Other alphabets aren't judged.
 export function garbled(text) {

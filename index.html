@@ -8,8 +8,8 @@
 <link rel="manifest" href="manifest.webmanifest">
 <link rel="icon" href="icons/icon-192.png">
 <link rel="apple-touch-icon" href="icons/icon-192.png">
-<link rel="stylesheet" href="css/reader.css?v=1.5.1">
-<link rel="stylesheet" href="css/pdf.css?v=1.5.1">
+<link rel="stylesheet" href="css/reader.css?v=1.6.0">
+<link rel="stylesheet" href="css/pdf.css?v=1.6.0">
 </head>
 <body class="light">
 <div id="app">
@@ -21,7 +21,18 @@
       <button id="lib-open" class="primary">Open a Book…</button>
       <button id="lib-more" class="icon" title="Settings and help" aria-label="Settings and help">⋮</button>
     </header>
+    <div id="shelf-tools" hidden>
+      <input id="shelf-q" type="search" placeholder="Search titles and authors (Ctrl+F)" autocomplete="off" spellcheck="false" aria-label="Search the bookshelf">
+      <select id="shelf-sort" aria-label="Order of the books">
+        <option value="opened">Recently opened</option>
+        <option value="added">Recently added</option>
+        <option value="title">Title</option>
+        <option value="author">Author</option>
+      </select>
+      <span id="shelf-count"></span>
+    </div>
     <div id="shelf"></div>
+    <div id="shelf-none" hidden><p>No books match “<span id="shelf-none-q"></span>”.</p><button id="shelf-clear">Show All Books</button></div>
     <div id="shelf-empty" hidden>
       <p class="big">No books yet.</p>
       <p>Press <b>Open a Book…</b> and choose an e-book (EPUB), a PDF, a Word file or a Markdown file on this device. It's kept here, with your place, highlights, comments and bookmarks, and works without the internet.</p>
@@ -89,6 +100,6 @@
   <div id="toast" hidden></div>
   <div id="printarea" aria-hidden="true"></div>
 </div>
-<script type="module" src="js/reader.js?v=1.5.1"></script>
+<script type="module" src="js/reader.js?v=1.6.0"></script>
 </body>
 </html>

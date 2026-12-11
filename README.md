@@ -62,6 +62,12 @@ CBZ, CBR, CB7 and CBT files, and EPUBs laid out page by page (fixed layout), ope
 - Tap the middle to hide the bars.
 
 
+### Finding a book on the shelf (1.6.0)
+
+- Type in the **search box** at the top of the bookshelf (or just start typing, or press **Ctrl+F**): only the books whose title, author or file name has those words stay on the shelf. Capitals and accents don't matter. **Enter** opens the book when one is left; **Esc** clears the search.
+- The menu beside it puts the shelf in order: **Recently opened**, **Recently added**, **Title** (leaving out "The", "A" and "An") or **Author** (by surname).
+- PDFs now take their title, author and cover from the PDF itself.
+
 ### Zooming PDFs and comics (1.5.0)
 
 - **Fit Page** shows a whole PDF page as large as the screen allows and turns a page at a time (arrow keys, Page Down, Space, or a swipe). PDFs made only of pictures, such as comics and scanned books, open this way by themselves; **Fit Width** is the other choice, and each PDF remembers the one you chose.

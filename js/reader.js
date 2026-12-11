@@ -7,7 +7,7 @@ import { readComic, fixedEpub, ComicView, thumb } from "./comic.js";
 import * as wordio from "./wordio.js";
 import * as md from "./md.js";
 
-export const VERSION = "1.5.1";
+export const VERSION = "1.6.0";
 const $ = (id) => document.getElementById(id);
 const OBJ = md.OBJ || "￼";
 const NOTE_TOKEN = /([fe]-?\d+)/;
@@ -48,7 +48,7 @@ const dbAll = (s) => tx(s, "readonly", (o) => o.getAll());
 if (navigator.storage && navigator.storage.persist) navigator.storage.persist().catch(() => {});
 
 const S = { theme: "light", font: "Caladea", size: 19, lh: 1.55, margin: 6, align: "justify", mode: "paged", hl: "lightGray",
-  awake: true, author: "", panelW: 340, width: "full", spread: true, arrows: "auto", popGap: 56, popAt: null, vmargin: 22, orient: "auto", cfit: "page", cspread: true };
+  awake: true, author: "", panelW: 340, width: "full", spread: true, arrows: "auto", popGap: 56, popAt: null, vmargin: 22, orient: "auto", cfit: "page", cspread: true, shelfSort: "opened" };
 const MEASURE = { narrow: 25, medium: 30, wide: 37 };   // the longest line (em): about 55, 65 and 80 letters
 async function loadSettings() {
   try { Object.assign(S, (await dbGet("kv", "settings")) || {}); } catch (e) { /* defaults */ }
@@ -144,19 +144,115 @@ function ask(title, body, buttons) {
 }
 
 // ------------------------------------------------------------------ the library
+// 1.6.0: the shelf searched (titles, authors, file names; capitals and accents don't matter) and put in order
+const fold = (s) => String(s || "").normalize("NFD").replace(/\p{M}/gu, "").toLowerCase();
+const sortKeyTitle = (b) => fold(b.title || b.name).replace(/^(the|a|an)\s+/, "");
+function sortKeyAuthor(b) {
+  const a = String(b.author || "").split(/;|&| and /)[0].trim();
+  if (!a) return "\uffff";                                   // no author: at the end
+  if (a.includes(",")) return fold(a);                        // "Imani, Blair"
+  const w = a.split(/\s+/);
+  return fold(w[w.length - 1] + " " + w.slice(0, -1).join(" "));   // "Blair Imani" by Imani
+}
+function sortShelf(books) {
+  const cmp = (x, y) => x.localeCompare(y, undefined, { numeric: true, sensitivity: "base" });
+  const by = {
+    opened: (a, b) => (b.opened || 0) - (a.opened || 0),
+    added: (a, b) => (b.added || 0) - (a.added || 0),
+    title: (a, b) => cmp(sortKeyTitle(a), sortKeyTitle(b)),
+    author: (a, b) => cmp(sortKeyAuthor(a), sortKeyAuthor(b)) || cmp(sortKeyTitle(a), sortKeyTitle(b)),
+  }[S.shelfSort] || ((a, b) => (b.opened || 0) - (a.opened || 0));
+  return books.slice().sort(by);
+}
+// 1.6.0: a PDF's title, author and cover from the PDF itself (books added before 1.6.0 get theirs on the shelf)
+async function pdfShelfInfo(rec, file) {
+  rec.pdfinfo = 1;
+  try {
+    const R = await import("./research.js");
+    const info = await R.pdfInfo(new Uint8Array(await file.arrayBuffer()));
+    if (info.title) rec.title = info.title;
+    if (info.author) rec.author = info.author;
+    if (info.cover) rec.cover = info.cover;
+  } catch (e) { /* the file name stays the title */ }
+}
+let fillingPdfs = false;
+async function fillPdfInfo(books) {
+  if (fillingPdfs) return;
+  fillingPdfs = true;
+  try {
+    for (const b of books) {
+      if (b.kind !== "pdf" || b.pdfinfo) continue;
+      const file = await dbGet("files", b.id);
+      if (!file) continue;
+      await pdfShelfInfo(b, file);
+      await dbPut("books", b);
+      const card = [...$("shelf").children].find((c) => c.dataset.id === b.id);
+      if (card && !$("library").hidden) {
+        card.dataset.find = fold([b.title, b.author, b.name].join(" "));
+        const cv = card.querySelector(".cover");
+        if (b.cover) { cv.textContent = ""; const im = el("img"); im.src = b.cover; im.alt = ""; cv.append(im); }
+        card.querySelector(".t").textContent = b.title || b.name;
+        if (b.author && !card.querySelector(".a")) card.querySelector(".t").after(el("div", "a", b.author));
+        filterShelf();
+      }
+    }
+  } finally { fillingPdfs = false; }
+}
+function filterShelf() {
+  const q = $("shelf-q").value;
+  const words = fold(q).split(/\s+/).filter(Boolean);
+  const cards = [...$("shelf").children];
+  let shown = 0;
+  for (const c of cards) {
+    const ok = words.every((w) => c.dataset.find.includes(w));
+    c.classList.toggle("off", !ok);
+    if (ok) shown++;
+  }
+  $("shelf-count").textContent = words.length ? shown + " of " + cards.length : cards.length + (cards.length === 1 ? " book" : " books");
+  $("shelf-none").hidden = !(words.length && !shown && cards.length);
+  $("shelf-none-q").textContent = q.trim();
+  return cards.filter((c) => !c.classList.contains("off"));
+}
+function setupShelfTools() {
+  const q = $("shelf-q");
+  q.addEventListener("input", filterShelf);
+  q.addEventListener("keydown", (e) => {
+    if (e.key === "Escape") { e.preventDefault(); if (q.value) { q.value = ""; filterShelf(); } else q.blur(); }
+    else if (e.key === "Enter") { const left = filterShelf(); if (left.length === 1) openBook(left[0].dataset.id); else if (left.length) left[0].querySelector(".cover").focus?.(); }
+    else if (e.key === "ArrowDown") { const left = filterShelf(); if (left.length) { e.preventDefault(); left[0].focus(); } }
+  });
+  $("shelf-sort").addEventListener("change", () => { S.shelfSort = $("shelf-sort").value; saveSettings(); showLibrary(); });
+  $("shelf-clear").onclick = () => { q.value = ""; filterShelf(); q.focus(); };
+  // on the bookshelf: Ctrl+F, or just starting to type, goes to the search box
+  document.addEventListener("keydown", (e) => {
+    if ($("library").hidden || !$("reader").hidden) return;
+    if (!$("sheet").hidden) return;
+    const typing = /^(INPUT|TEXTAREA|SELECT)$/.test((document.activeElement || {}).tagName || "");
+    if ((e.ctrlKey || e.metaKey) && !e.altKey && e.key.toLowerCase() === "f") { e.preventDefault(); q.focus(); q.select(); return; }
+    if (!typing && !e.ctrlKey && !e.metaKey && !e.altKey && e.key.length === 1 && e.key.trim() && !$("shelf-tools").hidden) {
+      q.focus();                  // the key itself then lands in the box
+    }
+  });
+}
 async function showLibrary() {
   stopSpeaking();
   if (B.rec) dbPut("kv", null, "reading").catch(() => {});
   closeBook();
   $("reader").hidden = true;
   $("library").hidden = false;
-  const books = (await dbAll("books")).sort((a, b) => (b.opened || 0) - (a.opened || 0));
+  const books = sortShelf(await dbAll("books"));
   const shelf = $("shelf");
   shelf.textContent = "";
   $("shelf-empty").hidden = books.length > 0;
+  $("shelf-tools").hidden = books.length === 0;
+  $("shelf-sort").value = S.shelfSort;
   $("lib-version").textContent = "Ross Reader " + VERSION;
   for (const b of books) {
     const card = el("div", "bookcard");
+    card.tabIndex = 0;
+    card.onkeydown = (e) => { if (e.key === "Enter") { e.preventDefault(); openBook(b.id); } };
+    card.dataset.find = fold([b.title, b.author, b.name].join(" "));
+    card.dataset.id = b.id;
     const cover = el("div", "cover");
     if (b.cover) { const im = el("img"); im.src = b.cover; im.alt = ""; cover.append(im); } else cover.textContent = b.title || b.name;
     card.append(cover);
@@ -185,6 +281,8 @@ async function showLibrary() {
     card.onclick = () => openBook(b.id);
     shelf.append(card);
   }
+  filterShelf();
+  fillPdfInfo(books);
 }
 async function addFile(file) {
   if (!file) return;
@@ -207,7 +305,9 @@ async function addFile(file) {
         rec.pages = c.pages.length;
         rec.cover = await thumb(await c.pages[0].get()).catch(() => null);
       } catch (e) { toast("That comic couldn't be read: " + ((e && e.message) || e), 4000); return; }
-    } else if (kind !== "pdf") {
+    } else if (kind === "pdf") {
+      await pdfShelfInfo(rec, file);
+    } else {
       try {
         const book = await loadBook(kind, file);
         rec.title = book.title || rec.title;
@@ -1827,6 +1927,7 @@ async function start() {
     window.launchQueue.setConsumer(async (params) => { for (const h of params.files || []) { try { await addFile(await h.getFile()); } catch (e) { /* not that one */ } } });
   }
   if ("serviceWorker" in navigator) navigator.serviceWorker.register("sw.js").catch(() => {});
+  setupShelfTools();
   await showLibrary();
   // the book you were reading, as you left it
   const books = (await dbAll("books")).sort((a, b) => (b.opened || 0) - (a.opened || 0));
