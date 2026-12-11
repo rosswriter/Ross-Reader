@@ -1,6 +1,6 @@
 # Ross Reader
 
-A reader for phone and tablet: e-books (EPUB), PDFs, Word files (.docx), and Markdown or plain text (.md, .txt). It has the same outline, bookmarks, highlights, comments and export as Ross Note and RW-Draft.
+A reader for phone and tablet: e-books (EPUB), comics and graphic novels (CBZ, CBR, CB7, CBT), PDFs, Word files (.docx), and Markdown or plain text (.md, .txt). It has the same outline, bookmarks, highlights, comments and export as Ross Note and RW-Draft.
 
 **Open it:** https://rosswriter.github.io/Ross-Reader/
 
@@ -48,6 +48,18 @@ The panel (☰) has four tabs: **Contents**, **Bookmarks**, **Highlights** and *
 ⋮ ▸ *Save Notes for Ross Writer* saves the book's marks as `<book>.epub.notes`. Put that file beside the book on your computer, and Ross Writer and RW-Draft will open the book with these marks.
 
 ⋮ ▸ *Bring In a Notes File…* brings in marks made there.
+
+## Comics and graphic novels
+
+CBZ, CBR, CB7 and CBT files, and EPUBs laid out page by page (fixed layout), open as comics: a page to the screen, edge to edge on black, with covers and progress on the shelf.
+
+- Tap the left or right of the page, swipe, or use the arrow keys, Page Up/Down or the mouse wheel to turn.
+- Two pages side by side on a screen held sideways, the cover alone so the spreads pair as printed (Aa ▸ Two pages).
+- Fit the whole page, or fit the width and scroll down a tall page before it turns (Aa ▸ Fit).
+- Pinch or double-tap to zoom; a finger moves a zoomed page about.
+- Right to left for manga (Aa ▸ Reading), per book; set by itself when the file says so.
+- ☰ shows every page as a small picture, with your bookmarks: tap one to go there. 🔖 bookmarks the page. ⋮ ▸ Go to Page.
+- Tap the middle to hide the bars.
 
 ## Word and Markdown files
 

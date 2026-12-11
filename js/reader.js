@@ -3,10 +3,11 @@
 // (IndexedDB); a book's marks can be saved as <book>.epub.notes, the file Ross Writer and RW-Draft share.
 import { readEpub } from "./epub.js";
 import { readWord, readMarkdown } from "./docs.js";
+import { readComic, fixedEpub, ComicView, thumb } from "./comic.js";
 import * as wordio from "./wordio.js";
 import * as md from "./md.js";
 
-export const VERSION = "1.3.5";
+export const VERSION = "1.4.0";
 const $ = (id) => document.getElementById(id);
 const OBJ = md.OBJ || "￼";
 const NOTE_TOKEN = /([fe]-?\d+)/;
@@ -47,7 +48,7 @@ const dbAll = (s) => tx(s, "readonly", (o) => o.getAll());
 if (navigator.storage && navigator.storage.persist) navigator.storage.persist().catch(() => {});
 
 const S = { theme: "light", font: "Caladea", size: 19, lh: 1.55, margin: 6, align: "justify", mode: "paged", hl: "lightGray",
-  awake: true, author: "", panelW: 340, width: "full", spread: true, arrows: "auto", popGap: 56, popAt: null, vmargin: 22, orient: "auto" };
+  awake: true, author: "", panelW: 340, width: "full", spread: true, arrows: "auto", popGap: 56, popAt: null, vmargin: 22, orient: "auto", cfit: "page", cspread: true };
 const MEASURE = { narrow: 25, medium: 30, wide: 37 };   // the longest line (em): about 55, 65 and 80 letters
 async function loadSettings() {
   try { Object.assign(S, (await dbGet("kv", "settings")) || {}); } catch (e) { /* defaults */ }
@@ -159,7 +160,7 @@ async function showLibrary() {
     const cover = el("div", "cover");
     if (b.cover) { const im = el("img"); im.src = b.cover; im.alt = ""; cover.append(im); } else cover.textContent = b.title || b.name;
     card.append(cover);
-    card.append(el("span", "kind", { pdf: "PDF", docx: "WORD", md: "TEXT" }[b.kind] || "EPUB"));
+    card.append(el("span", "kind", { pdf: "PDF", docx: "WORD", md: "TEXT", comic: "COMIC" }[b.kind] || "EPUB"));
     card.append(el("div", "t", b.title || b.name));
     if (b.author) card.append(el("div", "a", b.author));
     if (b.kind !== "pdf") {
@@ -187,14 +188,26 @@ async function showLibrary() {
 }
 async function addFile(file) {
   if (!file) return;
-  const kind = kindOf(file);
-  if (!kind) { toast("Ross Reader opens e-books (EPUB), PDFs, Word files (.docx) and Markdown or text files.", 3500); return; }
+  let kind = kindOf(file);
+  if (!kind) { toast("Ross Reader opens e-books (EPUB), comics (CBZ, CBR, CB7), PDFs, Word files (.docx) and Markdown or text files.", 4000); return; }
   const id = safeName(file.name) + ":" + file.size;
   let rec = await dbGet("books", id);
   if (!rec) {
-    rec = { id, name: file.name, kind, title: file.name.replace(/\.(epub|pdf|docx|md|markdown|txt)$/i, ""), author: "", size: file.size, added: Date.now(),
+    rec = { id, name: file.name, kind, title: file.name.replace(/\.(epub|pdf|docx|md|markdown|txt|cbz|cbr|cb7|cbt)$/i, "").replace(/[_]+/g, " "), author: "", size: file.size, added: Date.now(),
       opened: Date.now(), pct: 0, place: null, marks: [] };
-    if (kind !== "pdf") {
+    // an EPUB laid out page by page (a comic or picture book): read as a comic
+    if (kind === "epub") { try { if (await fixedEpub(await file.arrayBuffer())) kind = rec.kind = "comic"; } catch (e) { /* an ordinary e-book */ } }
+    if (kind === "comic") {
+      try {
+        const c = await readComic(file);
+        if (!c || !c.pages.length) throw new Error("no pages (pictures) in it");
+        rec.title = c.title || rec.title;
+        rec.author = c.author || "";
+        rec.rtl = !!c.rtl;
+        rec.pages = c.pages.length;
+        rec.cover = await thumb(await c.pages[0].get()).catch(() => null);
+      } catch (e) { toast("That comic couldn't be read: " + ((e && e.message) || e), 4000); return; }
+    } else if (kind !== "pdf") {
       try {
         const book = await loadBook(kind, file);
         rec.title = book.title || rec.title;
@@ -212,6 +225,7 @@ function kindOf(file) {
   if (n.endsWith(".pdf") || file.type === "application/pdf") return "pdf";
   if (n.endsWith(".epub") || file.type === "application/epub+zip") return "epub";
   if (n.endsWith(".docx")) return "docx";
+  if (/\.(cbz|cbr|cb7|cbt)$/.test(n)) return "comic";
   if (/\.(md|markdown|txt)$/.test(n) || /^text\//.test(file.type)) return "md";
   return null;
 }
@@ -257,6 +271,9 @@ async function openBook(id) {
   wakeOn();
   holdOrientation(false);
   if (rec.kind === "pdf") return openPdf(rec, file);
+  if (rec.kind === "comic") return openComic(rec, file);
+  $("comicbox").hidden = true;
+  $("view").hidden = false;
   $("pdfbox").hidden = true;
   $("pages").hidden = false;
   for (const b of ["b-panel", "b-search", "b-mark", "b-look", "pg-prev", "pg-next"]) $(b).hidden = false;
@@ -316,6 +333,10 @@ function closeBook() {
   $("book").textContent = "";
   if (B.pdf && B.pdf.destroy) { try { B.pdf.destroy(); } catch (e) { /* gone */ } }
   B.pdf = null;
+  if (B.comic) { B.comic.destroy(); B.comic = null; }
+  $("comicbox").hidden = true;
+  $("view").hidden = false;
+  $("reader").classList.remove("comic-on");
   $("pdfbox").textContent = "";
   $("panel").hidden = true;
   $("panel-grip").hidden = true;
@@ -779,6 +800,12 @@ function rigTouch() {
   document.addEventListener("keydown", (e) => {
     if ($("reader").hidden || /^(INPUT|TEXTAREA|SELECT)$/.test(document.activeElement.tagName)) return;
     if (B.rec && B.rec.kind === "pdf") return;
+    if (B.comic) {
+      if (e.key === "Escape") { if (!$("sheet").hidden) closeSheet(); return; }
+      if ((e.ctrlKey || e.metaKey) && e.key.toLowerCase() === "b") { e.preventDefault(); comicBookmark(); return; }
+      if (!e.ctrlKey && !e.metaKey && !e.altKey) B.comic.key(e);
+      return;
+    }
     if (S.mode === "scroll" && (e.key === "ArrowDown" || e.key === "ArrowUp")) { e.preventDefault(); view().scrollBy({ top: e.key === "ArrowDown" ? 60 : -60 }); }
     else if (S.mode === "paged" && e.key === "ArrowDown") { e.preventDefault(); next(); }
     else if (S.mode === "paged" && e.key === "ArrowUp") { e.preventDefault(); prev(); }
@@ -1526,7 +1553,11 @@ function moreSheet() {
     sheetHead(box, "More  ·  Ross Reader " + VERSION);
     const m = el("div", "menu");
     const item = (label, fn, hint) => { const b = el("button", "", label); b.onclick = () => { closeSheet(); fn(); }; m.append(b); if (hint) m.append(el("div", "hint", hint)); };
-    const pdf = B.rec && B.rec.kind === "pdf";
+    const pdf = B.rec && (B.rec.kind === "pdf" || B.rec.kind === "comic");
+    if (B.comic) {
+      item("Go to Page…", goToPageSheet);
+      item("Pages and Bookmarks…", pagesSheet);
+    }
     if (!pdf) {
       item("Read Aloud from Here", () => { const at = anchor(); if (at) speakFrom(at.entry, Math.max(1, at.line)); });
       item("Export Highlights and Comments…", exportNotes, "Word, Markdown or text, chapter by chapter");
@@ -1606,6 +1637,131 @@ async function openPdf(rec, file) {
   });
 }
 
+// ------------------------------------------------------------------ 1.4.0: comics and graphic novels
+async function openComic(rec, file) {
+  $("view").hidden = true;
+  $("pdfbox").hidden = true;
+  const box = $("comicbox");
+  box.hidden = false;
+  $("reader").classList.add("comic-on");
+  for (const b of ["b-search"]) $(b).hidden = true;
+  for (const b of ["b-panel", "b-mark", "b-look"]) $(b).hidden = false;
+  $("foot").hidden = false;
+  box.textContent = "";
+  box.append(el("div", "cwait", "Opening…"));
+  let c;
+  try { c = await readComic(file instanceof File ? file : new File([file], rec.name)); }
+  catch (e) { toast("That comic couldn't be read: " + ((e && e.message) || e), 4000); showLibrary(); return; }
+  if (!c || !c.pages.length) { toast("No pages (pictures) were found in it.", 3500); showLibrary(); return; }
+  if (B.rec !== rec) return;                       // another book was opened meanwhile
+  B.cpages = c.pages;
+  B.comic = new ComicView(box, c.pages, {
+    page: rec.place && rec.place.page != null ? rec.place.page : 0,
+    rtl: rec.rtl == null ? !!c.rtl : !!rec.rtl, fit: S.cfit, spread: S.cspread, toast,
+    onMiddle: () => $("reader").classList.toggle("bars-off"),
+    onPage: (i, n, shown) => {
+      const last = shown[shown.length - 1];
+      rec.place = { page: i };
+      rec.pct = n > 1 ? last / (n - 1) : 1;
+      rec.pages = n;
+      $("progress-fill").style.width = (rec.pct * 100).toFixed(1) + "%";
+      $("st-chapter").textContent = shown.length > 1 ? "Pages " + (i + 1) + "–" + (last + 1) : "Page " + (i + 1);
+      $("st-pct").textContent = "of " + n + "  ·  " + Math.round(rec.pct * 100) + "%";
+      $("bk-chapter").textContent = (rec.author ? rec.author + "  ·  " : "") + "page " + (i + 1) + " of " + n;
+      $("b-mark").classList.toggle("on", comicMarks().some((m) => shown.includes(m.page)));
+      clearTimeout(openComic.t);
+      openComic.t = setTimeout(() => dbPut("books", rec).catch(() => {}), 300);
+    },
+  });
+}
+const comicMarks = () => marks().filter((m) => m.kind === "bm" && m.page != null);
+async function comicBookmark() {
+  if (!B.comic) return;
+  const shown = B.comic.group(B.comic.i);
+  const here = comicMarks().filter((m) => shown.includes(m.page));
+  if (here.length) {
+    B.rec.marks = marks().filter((m) => !here.includes(m));
+    toast("Bookmark taken off.", 1000);
+  } else {
+    marks().push({ id: mkId(), kind: "bm", page: B.comic.i, name: "Page " + (B.comic.i + 1), words: "", date: new Date().toISOString() });
+    toast("Page " + (B.comic.i + 1) + " bookmarked.", 1000);
+  }
+  $("b-mark").classList.toggle("on", !here.length);
+  await saveMarks();
+}
+// the pages as small pictures, bookmarks first: tap one to go there
+function pagesSheet() {
+  if (!B.comic) return;
+  sheet((box) => {
+    sheetHead(box, "Pages");
+    const bms = comicMarks().sort((a, b) => a.page - b.page);
+    if (bms.length) {
+      box.append(el("div", "hint", "Bookmarks"));
+      const row = el("div", "cmarks");
+      for (const m of bms) {
+        const b = el("button", "", m.name || "Page " + (m.page + 1));
+        b.onclick = () => { closeSheet(); B.comic.go(m.page); };
+        b.oncontextmenu = (e) => { e.preventDefault(); renameBookmark(m); };
+        row.append(b);
+      }
+      box.append(row);
+    }
+    const grid = el("div", "cgrid");
+    const seen = new IntersectionObserver((list) => {
+      for (const x of list) {
+        if (!x.isIntersecting) continue;
+        seen.unobserve(x.target);
+        const k = Number(x.target.dataset.k);
+        B.cpages[k].get().then((bl) => thumb(bl, 160)).then((u) => { x.target.querySelector("img").src = u; }).catch(() => {});
+      }
+    }, { root: box });
+    for (let k = 0; k < B.cpages.length; k++) {
+      const c = el("button", "cthumb" + (B.comic.group(B.comic.i).includes(k) ? " cur" : "") + (comicMarks().some((m) => m.page === k) ? " marked" : ""));
+      c.dataset.k = k;
+      c.append(el("img"), el("span", "", String(k + 1)));
+      c.onclick = () => { closeSheet(); B.comic.go(k); };
+      grid.append(c);
+      seen.observe(c);
+    }
+    box.append(grid);
+    setTimeout(() => { const cur = grid.querySelector(".cur"); if (cur) cur.scrollIntoView({ block: "center" }); }, 60);
+  });
+}
+function goToPageSheet() {
+  sheet((box) => {
+    sheetHead(box, "Go to Page");
+    const inp = el("input");
+    inp.type = "number"; inp.min = 1; inp.max = B.cpages.length; inp.value = B.comic.i + 1;
+    box.append(inp, el("span", "hint", "  of " + B.cpages.length));
+    const row = el("div", "row");
+    const ok = el("button", "primary", "Go");
+    ok.onclick = () => { const k = Math.round(Number(inp.value)) - 1; closeSheet(); if (k >= 0) B.comic.go(k); };
+    inp.onkeydown = (e) => { if (e.key === "Enter") ok.click(); };
+    row.append(ok);
+    box.append(row);
+    setTimeout(() => { inp.focus(); inp.select(); }, 50);
+  });
+}
+// Aa for a comic: fit, two pages, reading direction (this book), theme
+function comicLook() {
+  sheet((box) => {
+    sheetHead(box, "Comic");
+    const seg = (label, opts, value, set) => {
+      const row = el("div", "row");
+      row.append(el("label", "", label));
+      const s = el("div", "seg");
+      for (const [v, l] of opts) { const b = el("button", v === value ? "on" : "", l); b.onclick = () => { set(v); comicLook(); }; s.append(b); }
+      row.append(s);
+      box.append(row);
+    };
+    seg("Fit", [["page", "Whole page"], ["width", "Width"]], S.cfit, (v) => { S.cfit = v; saveSettings(); B.comic.set({ fit: v }); });
+    seg("Two pages", [[true, "Side by side"], [false, "One page"]], S.cspread, (v) => { S.cspread = v; saveSettings(); B.comic.set({ spread: v }); });
+    seg("Reading", [[false, "Left to right"], [true, "Right to left (manga)"]], !!B.comic.o.rtl, async (v) => { B.rec.rtl = v; await dbPut("books", B.rec); B.comic.set({ rtl: v }); });
+    seg("Theme", [["light", "Light"], ["sepia", "Sepia"], ["dark", "Dark"]], S.theme, (v) => { S.theme = v; applyLook(); saveSettings(); });
+    box.append(el("div", "hint", "Tap the left or right of the page, swipe, or use the arrow keys or wheel to turn. Pinch or double-tap to zoom; a finger moves a zoomed page. Tap the middle to hide the bars. Two pages show on a screen held sideways, the cover alone."));
+  });
+}
+
 // ------------------------------------------------------------------ start
 async function start() {
   await loadSettings();
@@ -1622,18 +1778,18 @@ async function start() {
     box.append(m); }); };
   $("back").onclick = () => { savePlace(); history.back(); };
   window.addEventListener("popstate", () => { if (!$("reader").hidden) { savePlace(); showLibrary(); } });
-  $("b-panel").onclick = () => togglePanel();
+  $("b-panel").onclick = () => (B.comic ? pagesSheet() : togglePanel());
   $("panel-close").onclick = () => togglePanel(false);
   for (const b of $("panel").querySelectorAll(".tabs button[data-tab]")) b.onclick = () => { tab = b.dataset.tab; refreshPanel(); if (tab === "find") $("find-q").focus(); };
   $("b-search").onclick = () => togglePanel(true, "find");
   $("find-go").onclick = () => find($("find-q").value);
   $("find-q").onkeydown = (e) => { if (e.key === "Enter") find($("find-q").value); };
-  $("b-mark").onclick = () => toggleBookmark();
+  $("b-mark").onclick = () => (B.comic ? comicBookmark() : toggleBookmark());
   for (const [id, fn] of [["pg-prev", () => prev()], ["pg-next", () => next()]]) {
     $(id).onclick = (e) => { e.stopPropagation(); fn(); };
     $(id).onmousedown = (e) => e.preventDefault();
   }
-  $("b-look").onclick = () => ($("sheet").hidden ? lookSheet() : closeSheet());
+  $("b-look").onclick = () => ($("sheet").hidden ? (B.comic ? comicLook() : lookSheet()) : closeSheet());
   $("b-more").onclick = () => moreSheet();
   $("speak-stop").onclick = stopSpeaking;
   $("speak-pause").onclick = () => {
