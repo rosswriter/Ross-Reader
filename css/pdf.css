@@ -109,3 +109,9 @@
 .present .pinkc { min-width: 30px !important; width: 30px; height: 30px !important; padding: 0 !important; margin: 7px 3px;
   border-radius: 50% !important; box-shadow: inset 0 0 0 2px rgba(255,255,255,.25); }
 .present .pinkc.on { box-shadow: 0 0 0 3px #16151a, 0 0 0 5px #fff; background-clip: padding-box; }
+
+/* Ross Reader 1.5.0: which fit is on; a page at a time when a whole page is fitted */
+.pdfview .pdfbar button.pdffit.on { background: var(--accent, #3b78b4); color: #fff; border-color: transparent; }
+.pdffitpage { scroll-snap-type: y mandatory; }
+.pdffitpage .pdfpage { scroll-snap-align: start; scroll-margin-top: 12px; }
+.pdfview .pdfpages { transform-origin: 0 0; }

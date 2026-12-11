@@ -61,6 +61,14 @@ CBZ, CBR, CB7 and CBT files, and EPUBs laid out page by page (fixed layout), ope
 - ☰ shows every page as a small picture, with your bookmarks: tap one to go there. 🔖 bookmarks the page. ⋮ ▸ Go to Page.
 - Tap the middle to hide the bars.
 
+
+### Zooming PDFs and comics (1.5.0)
+
+- **Fit Page** shows a whole PDF page as large as the screen allows and turns a page at a time (arrow keys, Page Down, Space, or a swipe). PDFs made only of pictures, such as comics and scanned books, open this way by themselves; **Fit Width** is the other choice, and each PDF remembers the one you chose.
+- **Ctrl+=** and **Ctrl+−** zoom the pages (not the whole window), **Ctrl+0** fits them again. Ctrl with the mouse wheel, a touchpad pinch, or two fingers on a touch screen zoom too.
+- **Full Screen** (in the PDF bar, and in a comic's Aa settings) gives the pages the whole screen; press it again, or Esc, to leave.
+- Comics and picture e-books (EPUB) take Ctrl+= / Ctrl+− / Ctrl+0 as well, beside pinch and double-tap.
+
 ## Word and Markdown files
 
 Word files and Markdown read like e-books. Their top headings are the chapters in the contents; footnotes open at the foot; pictures, lists, tables, bold and italic are kept. The comments already in a Word file come in as comments, with their authors' names, the first time it's opened. Your own highlights, comments and bookmarks work as for e-books; they're kept in Ross Reader, not written into the file.

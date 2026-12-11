@@ -8,8 +8,8 @@
 <link rel="manifest" href="manifest.webmanifest">
 <link rel="icon" href="icons/icon-192.png">
 <link rel="apple-touch-icon" href="icons/icon-192.png">
-<link rel="stylesheet" href="css/reader.css?v=1.4.0">
-<link rel="stylesheet" href="css/pdf.css?v=1.0.0">
+<link rel="stylesheet" href="css/reader.css?v=1.5.0">
+<link rel="stylesheet" href="css/pdf.css?v=1.5.0">
 </head>
 <body class="light">
 <div id="app">
@@ -62,7 +62,7 @@
       <div id="panel-grip" hidden title="Drag to resize"></div>
       <main id="view">
         <div id="pages"><article id="book" lang="en"></article></div>
-        <div id="pdfbox" hidden></div>
+        <div id="pdfbox" class="pdfscroll" hidden></div>
         <button id="pg-prev" class="pgarrow left" title="Previous page (←)" aria-label="Previous page">‹</button>
         <button id="pg-next" class="pgarrow right" title="Next page (→)" aria-label="Next page">›</button>
         <div class="edge left" aria-hidden="true"></div>
@@ -89,6 +89,6 @@
   <div id="toast" hidden></div>
   <div id="printarea" aria-hidden="true"></div>
 </div>
-<script type="module" src="js/reader.js?v=1.4.0"></script>
+<script type="module" src="js/reader.js?v=1.5.0"></script>
 </body>
 </html>

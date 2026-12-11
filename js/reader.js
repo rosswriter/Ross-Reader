@@ -7,7 +7,7 @@ import { readComic, fixedEpub, ComicView, thumb } from "./comic.js";
 import * as wordio from "./wordio.js";
 import * as md from "./md.js";
 
-export const VERSION = "1.4.0";
+export const VERSION = "1.5.0";
 const $ = (id) => document.getElementById(id);
 const OBJ = md.OBJ || "￼";
 const NOTE_TOKEN = /([fe]-?\d+)/;
@@ -803,6 +803,12 @@ function rigTouch() {
     if (B.comic) {
       if (e.key === "Escape") { if (!$("sheet").hidden) closeSheet(); return; }
       if ((e.ctrlKey || e.metaKey) && e.key.toLowerCase() === "b") { e.preventDefault(); comicBookmark(); return; }
+      // 1.5.0: Ctrl+= / Ctrl+− zoom the page (not the whole window); Ctrl+0 back to fitted
+      if ((e.ctrlKey || e.metaKey) && !e.altKey) {
+        if (e.key === "=" || e.key === "+" || e.code === "NumpadAdd") { e.preventDefault(); B.comic.zoomTo(B.comic.z * 1.25); return; }
+        if (e.key === "-" || e.key === "_" || e.code === "NumpadSubtract") { e.preventDefault(); B.comic.zoomTo(B.comic.z / 1.25); return; }
+        if (e.key === "0" || e.code === "Numpad0") { e.preventDefault(); B.comic.zoomTo(1); return; }
+      }
       if (!e.ctrlKey && !e.metaKey && !e.altKey) B.comic.key(e);
       return;
     }
@@ -1618,6 +1624,12 @@ function aboutSheet() {
 }
 
 // ------------------------------------------------------------------ PDFs: RW-Draft's PDF reader
+// 1.5.0: the whole screen (again to leave it)
+function fullScreen() {
+  const d = document;
+  if (d.fullscreenElement || d.webkitFullscreenElement) (d.exitFullscreen || d.webkitExitFullscreen).call(d);
+  else { const el = d.documentElement; const go = el.requestFullscreen || el.webkitRequestFullscreen; if (go) go.call(el).catch?.(() => toast("This browser won't go full screen here.")); else toast("This browser won't go full screen here."); }
+}
 async function openPdf(rec, file) {
   $("pages").hidden = true;
   for (const b of ["b-panel", "b-search", "b-mark", "b-look", "pg-prev", "pg-next"]) $(b).hidden = true;
@@ -1628,6 +1640,8 @@ async function openPdf(rec, file) {
   const f = file instanceof File ? file : new File([file], rec.name, { type: "application/pdf" });
   B.pdf = await R.showPdf(box, f, {
     hlColour: S.hl, onHlColour: (c) => { S.hl = c; saveSettings(); },
+    fit: rec.fit, onFit: (f) => { rec.fit = f; dbPut("books", rec).catch(() => {}); },
+    fullScreen,
     toast, ask: (title, body, buttons) => ask(title, body, buttons),
     author: async () => S.author || "",
     saveBack: async (bytes) => { const nf = new File([bytes], rec.name, { type: "application/pdf" }); await dbPut("files", nf, rec.id); return rec.name + " (in Ross Reader)"; },
@@ -1758,7 +1772,10 @@ function comicLook() {
     seg("Two pages", [[true, "Side by side"], [false, "One page"]], S.cspread, (v) => { S.cspread = v; saveSettings(); B.comic.set({ spread: v }); });
     seg("Reading", [[false, "Left to right"], [true, "Right to left (manga)"]], !!B.comic.o.rtl, async (v) => { B.rec.rtl = v; await dbPut("books", B.rec); B.comic.set({ rtl: v }); });
     seg("Theme", [["light", "Light"], ["sepia", "Sepia"], ["dark", "Dark"]], S.theme, (v) => { S.theme = v; applyLook(); saveSettings(); });
-    box.append(el("div", "hint", "Tap the left or right of the page, swipe, or use the arrow keys or wheel to turn. Pinch or double-tap to zoom; a finger moves a zoomed page. Tap the middle to hide the bars. Two pages show on a screen held sideways, the cover alone."));
+    const fs = el("div", "row"); fs.append(el("label", "", "Screen"));
+    const fsb = el("button", "", document.fullscreenElement ? "Leave Full Screen" : "Full Screen"); fsb.onclick = () => { fullScreen(); closeSheet(); };
+    const fss = el("div", "seg"); fss.append(fsb); fs.append(fss); box.append(fs);
+    box.append(el("div", "hint", "Tap the left or right of the page, swipe, or use the arrow keys or wheel to turn. Pinch, double-tap, Ctrl+wheel or Ctrl+= / Ctrl+− to zoom (Ctrl+0 back); a finger moves a zoomed page. Tap the middle to hide the bars. Two pages show on a screen held sideways, the cover alone."));
   });
 }
 

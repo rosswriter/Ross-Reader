@@ -1,5 +1,5 @@
 // Ross Reader works offline: the app's own files are kept; a new version replaces them.
-const CACHE = "rossreader-1.4.0";
+const CACHE = "rossreader-1.5.0";
 self.addEventListener("install", (e) => { self.skipWaiting(); });
 self.addEventListener("activate", (e) => {
   e.waitUntil(caches.keys().then((ks) => Promise.all(ks.filter((k) => k !== CACHE).map((k) => caches.delete(k)))).then(() => self.clients.claim()));

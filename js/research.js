@@ -62,7 +62,8 @@ export async function showPdf(box, file, actions = {}) {
     isEvalSupported: false }).promise;
   const N = doc.numPages;
   const base = (file.name || "PDF").replace(/\.pdf$/i, "");
-  let zoom = 0;            // 0: the width of the view
+  let zoom = 0;            // 0: fitted (to the width of the view, or the whole page: fit)
+  let fit = actions.fit === "page" ? "page" : "width";   // Ross Reader 1.5.0: Fit Page, a whole page in view
   const scroller = () => box.closest(".scroller") || box.closest(".pdfscroll") || document.scrollingElement;
 
   // --- the bar
@@ -101,9 +102,11 @@ export async function showPdf(box, file, actions = {}) {
   pgIn.addEventListener("keydown", (e) => {
     if (e.key === "Enter") { e.preventDefault(); goTo(parseInt(pgIn.value, 10) || 1); pgIn.blur(); }
   });
-  btn("−", "Smaller", () => setZoom((zoom || fitScale()) / 1.2));
-  btn("+", "Larger", () => setZoom((zoom || fitScale()) * 1.2));
-  btn("Fit Width", "The page as wide as the view", () => setZoom(0));
+  btn("−", "Smaller (Ctrl+−)", () => setZoom((zoom || fitScale()) / 1.2));
+  btn("+", "Larger (Ctrl+=)", () => setZoom((zoom || fitScale()) * 1.2));
+  const fitW = btn("Fit Width", "The page as wide as the view", () => setFit("width"), "pdffit");
+  const fitP = btn("Fit Page", "A whole page in view, as large as it fits (good for comics): the page turns a page at a time", () => setFit("page"), "pdffit");
+  if (actions.fullScreen) btn("Full Screen", "The whole screen for the pages (press again, or Esc, to leave it)", () => actions.fullScreen(), "pdffull");
   const findIn = document.createElement("input");
   findIn.type = "search";
   findIn.className = "pdffind";
@@ -134,7 +137,19 @@ export async function showPdf(box, file, actions = {}) {
   // --- the pages
   const first = await doc.getPage(1);
   const baseVp = first.getViewport({ scale: 1 });
-  const fitScale = () => Math.max(0.2, (pages.clientWidth - 24) / baseVp.width);
+  // 1.5.0: a PDF of pictures (a comic, a scanned book) with no fit chosen yet opens a whole page at a time
+  if (!actions.fit) {
+    try { const tc = await first.getTextContent(); if (!tc.items.some((it) => (it.str || "").trim())) fit = "page"; } catch (e) { /* as it was */ }
+  }
+  const viewH = () => {
+    const sc = scroller();
+    const h = sc && sc !== document.scrollingElement ? sc.clientHeight : innerHeight;
+    return h - bar.offsetHeight;
+  };
+  const fitScale = () => {
+    const w = Math.max(0.2, (pages.clientWidth - 24) / baseVp.width);
+    return fit === "page" ? Math.max(0.2, Math.min(w, (viewH() - 24) / baseVp.height)) : w;
+  };
   const slots = [], sizes = [];
   for (let k = 1; k <= N; k++) {
     const s = document.createElement("div");
@@ -276,6 +291,21 @@ export async function showPdf(box, file, actions = {}) {
     size();
     for (const s of slots) { io.unobserve(s); io.observe(s); }
     goTo(keep, true);
+    fitMarks();
+  };
+  // which fit is on, shown on its button; a page at a time (snapping) only when a whole page is fitted
+  const fitMarks = () => {
+    fitW.classList.toggle("on", !zoom && fit === "width");
+    fitP.classList.toggle("on", !zoom && fit === "page");
+    box.classList.toggle("pdffitpage", !zoom && fit === "page");
+    const sc = scroller();
+    if (sc && sc !== document.scrollingElement) sc.style.scrollPaddingTop = bar.offsetHeight + "px";
+  };
+  const setFit = (f) => {
+    fit = f;
+    if (actions.onFit) actions.onFit(f);
+    zoom = 1e-9;                  // (so setZoom sees a change, and fits)
+    setZoom(0);
   };
   // the page shown: the one across the middle of the view
   const pageNow = () => {
@@ -298,8 +328,44 @@ export async function showPdf(box, file, actions = {}) {
   (sc0 === document.scrollingElement ? window : sc0).addEventListener("scroll", onScroll, { passive: true });
   size();
   for (const s of slots) io.observe(s);
-  const ro = new ResizeObserver(() => { if (!zoom) { size(); for (const s of slots) { io.unobserve(s); io.observe(s); } } });
+  const ro = new ResizeObserver(() => { if (!zoom) { size(); for (const s of slots) { io.unobserve(s); io.observe(s); } fitMarks(); } });
   ro.observe(pages);
+  { const sc = scroller(); if (sc && sc !== document.scrollingElement) ro.observe(sc); }
+  fitMarks();
+  // 1.5.0: Ctrl and the mouse wheel, or a touchpad pinch, zoom; and on a touch screen, two fingers pinch
+  let wheelZ = null, wheelT = 0;
+  pages.addEventListener("wheel", (e) => {
+    if (!e.ctrlKey) return;
+    e.preventDefault();
+    wheelZ = (wheelZ || zoom || fitScale()) * Math.exp(-e.deltaY * 0.0012);
+    clearTimeout(wheelT);
+    wheelT = setTimeout(() => { const z = wheelZ; wheelZ = null; setZoom(z); }, 90);
+  }, { passive: false });
+  let pinch = null;
+  const gap = (t) => Math.hypot(t[0].clientX - t[1].clientX, t[0].clientY - t[1].clientY);
+  pages.addEventListener("touchstart", (e) => {
+    if (e.touches.length === 2) {
+      const r = pages.getBoundingClientRect();
+      pinch = { d: gap(e.touches), z: zoom || fitScale(), k: 1,
+        ox: (e.touches[0].clientX + e.touches[1].clientX) / 2 - r.left, oy: (e.touches[0].clientY + e.touches[1].clientY) / 2 - r.top };
+    }
+  }, { passive: true });
+  pages.addEventListener("touchmove", (e) => {
+    if (!pinch || e.touches.length !== 2) return;
+    e.preventDefault();
+    pinch.k = Math.min(6 / pinch.z, Math.max(0.2 / pinch.z, gap(e.touches) / pinch.d));
+    pages.style.transformOrigin = pinch.ox + "px " + pinch.oy + "px";
+    pages.style.transform = "scale(" + pinch.k + ")";
+  }, { passive: false });
+  const pinchEnd = () => {
+    if (!pinch) return;
+    const z = pinch.z * pinch.k;
+    pinch = null;
+    pages.style.transform = ""; pages.style.transformOrigin = "";
+    setZoom(z);
+  };
+  pages.addEventListener("touchend", (e) => { if (e.touches.length < 2) pinchEnd(); });
+  pages.addEventListener("touchcancel", pinchEnd);
   // every page's size known, in the background (a book of mixed page sizes lays out right)
   (async () => { for (let k = 1; k <= N; k++) await pageSize(k); size(); })().catch(() => {});
 
@@ -1144,6 +1210,23 @@ export async function showPdf(box, file, actions = {}) {
   };
   const onKeys = (e) => {
     if (!box.isConnected) return;
+    // 1.5.0: Ctrl+= and Ctrl+− zoom the pages (not the whole window), Ctrl+0 fits them again
+    const mine = !presenting && box.offsetParent !== null && box.closest("#reader, .pane.active");
+    if (mine && (e.ctrlKey || e.metaKey) && !e.altKey) {
+      const k = e.key;
+      if (k === "=" || k === "+" || e.code === "NumpadAdd") { e.preventDefault(); e.stopImmediatePropagation(); setZoom((zoom || fitScale()) * 1.2); return; }
+      if (k === "-" || k === "_" || e.code === "NumpadSubtract") { e.preventDefault(); e.stopImmediatePropagation(); setZoom((zoom || fitScale()) / 1.2); return; }
+      if (k === "0" || e.code === "Numpad0") { e.preventDefault(); e.stopImmediatePropagation(); setZoom(0); return; }
+    }
+    // a page at a time with the keys, when a whole page is fitted (or the arrows, always)
+    if (mine && !e.ctrlKey && !e.metaKey && !e.altKey && !/^(INPUT|TEXTAREA|SELECT)$/.test((document.activeElement || {}).tagName || "")) {
+      const paged = !zoom && fit === "page";
+      const on = e.key === "ArrowRight" || (paged && (e.key === "PageDown" || e.key === " " || e.key === "ArrowDown"));
+      const back = e.key === "ArrowLeft" || (paged && (e.key === "PageUp" || e.key === "ArrowUp"));
+      if (on || back) { e.preventDefault(); goTo(pageNow() + (on ? 1 : -1)); return; }
+      if (e.key === "Home" && paged) { e.preventDefault(); goTo(1); return; }
+      if (e.key === "End" && paged) { e.preventDefault(); goTo(N); return; }
+    }
     if ((e.ctrlKey || e.metaKey) && !e.altKey && !e.shiftKey && (e.key === "s" || e.key === "S") && box.closest("#reader, .pane.active")) {
       if (!saveB) return;
       e.preventDefault(); e.stopImmediatePropagation();
