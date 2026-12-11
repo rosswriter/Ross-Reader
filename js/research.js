@@ -58,7 +58,9 @@ export async function showPdf(box, file, actions = {}) {
   box.append(bar, note, body);
   const data = new Uint8Array(await file.arrayBuffer());
   let bytes = data.slice();            // (the PDF as it is now: PDF.js is handed the other copy, and keeps it)
+  // 1.5.1: wasmUrl: the decoders for JPEG 2000 and JBIG2 pictures (scanned books: the Internet Archive's PDFs)
   const doc = await L.getDocument({ data, standardFontDataUrl: new URL("../vendor/pdfjs/standard_fonts/", import.meta.url).href,
+    wasmUrl: new URL("../vendor/pdfjs/wasm/", import.meta.url).href,
     isEvalSupported: false }).promise;
   const N = doc.numPages;
   const base = (file.name || "PDF").replace(/\.pdf$/i, "");

@@ -1,1 +1,1 @@
-pdfjs-dist 5.4.624 (Apache-2.0), build/pdf.min.mjs, build/pdf.worker.min.mjs, standard_fonts
+pdfjs-dist 5.4.624 (Apache-2.0), build/pdf.min.mjs, build/pdf.worker.min.mjs, standard_fonts, wasm (OpenJPEG, JBIG2, QCMS decoders; licences inside)
