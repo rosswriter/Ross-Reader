@@ -7,7 +7,7 @@ import { readComic, fixedEpub, ComicView, thumb } from "./comic.js";
 import * as wordio from "./wordio.js";
 import * as md from "./md.js";
 
-export const VERSION = "1.6.0";
+export const VERSION = "1.7.0";
 const $ = (id) => document.getElementById(id);
 const OBJ = md.OBJ || "￼";
 const NOTE_TOKEN = /([fe]-?\d+)/;
@@ -284,10 +284,35 @@ async function showLibrary() {
   filterShelf();
   fillPdfInfo(books);
 }
-async function addFile(file) {
-  if (!file) return;
+// 1.7.0: several at once (Open a Book…, dropped on the shelf, or opened with Ross Reader): all go on the shelf,
+// and with just one it opens as before
+async function addFiles(files) {
+  files = [...(files || [])].filter(Boolean);
+  if (!files.length) return;
+  if (files.length === 1) return addFile(files[0]);
+  const got = { added: 0, already: 0, skipped: [], failed: [] };
+  for (let k = 0; k < files.length; k++) {
+    toast("Adding " + (k + 1) + " of " + files.length + ": " + files[k].name, 60000);
+    let r;
+    try { r = await addFile(files[k], { open: false, quiet: true }); } catch (e) { r = { status: "failed" }; }
+    if (r.status === "added") got.added++;
+    else if (r.status === "already") got.already++;
+    else if (r.status === "skipped") got.skipped.push(files[k].name);
+    else got.failed.push(files[k].name);
+  }
+  if (!$("library").hidden) await showLibrary();
+  const bits = [got.added === 1 ? "1 book added" : got.added + " books added"];
+  if (got.already) bits.push(got.already + " already on the shelf");
+  if (got.skipped.length) bits.push("not a kind Ross Reader opens: " + got.skipped.join(", "));
+  if (got.failed.length) bits.push("couldn't be read: " + got.failed.join(", "));
+  toast(bits.join(" · "), got.skipped.length || got.failed.length ? 9000 : 4000);
+}
+async function addFile(file, how = {}) {
+  const open = how.open !== false;
+  const say = (m, t) => { if (!how.quiet) toast(m, t); };
+  if (!file) return { status: "skipped" };
   let kind = kindOf(file);
-  if (!kind) { toast("Ross Reader opens e-books (EPUB), comics (CBZ, CBR, CB7), PDFs, Word files (.docx) and Markdown or text files.", 4000); return; }
+  if (!kind) { say("Ross Reader opens e-books (EPUB), comics (CBZ, CBR, CB7), PDFs, Word files (.docx) and Markdown or text files.", 4000); return { status: "skipped" }; }
   const id = safeName(file.name) + ":" + file.size;
   let rec = await dbGet("books", id);
   if (!rec) {
@@ -304,7 +329,7 @@ async function addFile(file) {
         rec.rtl = !!c.rtl;
         rec.pages = c.pages.length;
         rec.cover = await thumb(await c.pages[0].get()).catch(() => null);
-      } catch (e) { toast("That comic couldn't be read: " + ((e && e.message) || e), 4000); return; }
+      } catch (e) { say("That comic couldn't be read: " + ((e && e.message) || e), 4000); return { status: "failed" }; }
     } else if (kind === "pdf") {
       await pdfShelfInfo(rec, file);
     } else {
@@ -313,12 +338,15 @@ async function addFile(file) {
         rec.title = book.title || rec.title;
         rec.author = book.author || "";
         rec.cover = await coverOf(book);
-      } catch (e) { toast("That file couldn't be read: " + ((e && e.message) || e), 4000); return; }
+      } catch (e) { say("That file couldn't be read: " + ((e && e.message) || e), 4000); return { status: "failed" }; }
     }
     await dbPut("files", file, id);
     await dbPut("books", rec);
+    if (open) openBook(id);
+    return { status: "added", id };
   }
-  openBook(id);
+  if (open) openBook(id);
+  return { status: "already", id };
 }
 function kindOf(file) {
   const n = file.name.toLowerCase();
@@ -1886,7 +1914,12 @@ async function start() {
   rigTouch();
   rigSelection();
   $("lib-open").onclick = () => $("file").click();
-  $("file").onchange = (e) => { const f = e.target.files[0]; e.target.value = ""; addFile(f); };
+  $("file").onchange = (e) => { const fs = [...e.target.files]; e.target.value = ""; addFiles(fs); };
+  // 1.7.0: books dropped on the bookshelf go on it
+  const lib = $("library");
+  lib.addEventListener("dragover", (e) => { if ([...(e.dataTransfer.types || [])].includes("Files")) { e.preventDefault(); lib.classList.add("dropping"); } });
+  lib.addEventListener("dragleave", (e) => { if (!lib.contains(e.relatedTarget)) lib.classList.remove("dropping"); });
+  lib.addEventListener("drop", (e) => { e.preventDefault(); lib.classList.remove("dropping"); addFiles(e.dataTransfer.files); });
   $("notesfile").onchange = (e) => { const f = e.target.files[0]; e.target.value = ""; if (f) loadNotesFile(f); };
   $("lib-more").onclick = () => { sheet((box) => { sheetHead(box, "Ross Reader " + VERSION); const m = el("div", "menu");
     for (const [v, l] of [["light", "Light"], ["sepia", "Sepia"], ["dark", "Dark"]]) { const b = el("button", "", (S.theme === v ? "✓ " : "") + l); b.onclick = () => { S.theme = v; applyLook(); saveSettings(); closeSheet(); }; m.append(b); }
@@ -1924,7 +1957,7 @@ async function start() {
   };
   // a book handed over by the system (Open with…): launchQueue
   if ("launchQueue" in window) {
-    window.launchQueue.setConsumer(async (params) => { for (const h of params.files || []) { try { await addFile(await h.getFile()); } catch (e) { /* not that one */ } } });
+    window.launchQueue.setConsumer(async (params) => { const fs = []; for (const h of params.files || []) { try { fs.push(await h.getFile()); } catch (e) { /* not that one */ } } addFiles(fs); });
   }
   if ("serviceWorker" in navigator) navigator.serviceWorker.register("sw.js").catch(() => {});
   setupShelfTools();

@@ -62,6 +62,10 @@ CBZ, CBR, CB7 and CBT files, and EPUBs laid out page by page (fixed layout), ope
 - Tap the middle to hide the bars.
 
 
+### Adding several books at once (1.7.0)
+
+In **Open a Book…**, choose as many files as you like (Ctrl-click or Shift-click, or a long press then tap more on a tablet), or drop them on the bookshelf from a file manager. They all go on the shelf, and a message says how many were added, which were already there and any that couldn't be read. Choosing just one opens it, as before.
+
 ### Finding a book on the shelf (1.6.0)
 
 - Type in the **search box** at the top of the bookshelf (or just start typing, or press **Ctrl+F**): only the books whose title, author or file name has those words stay on the shelf. Capitals and accents don't matter. **Enter** opens the book when one is left; **Esc** clears the search.

@@ -48,6 +48,9 @@ input, select { font: inherit; color: var(--ink); background: var(--paper); bord
 .brand img { width: 30px; height: 30px; border-radius: 7px; }
 
 /* the library */
+/* 1.7.0: books being dropped on the shelf */
+#library.dropping #shelf { outline: 3px dashed var(--accent); outline-offset: -10px; border-radius: 12px; }
+
 /* 1.6.0: search and order */
 #shelf-tools { display: flex; align-items: center; gap: 8px; padding: 10px 16px 0; flex: none; flex-wrap: wrap; }
 #shelf-q { flex: 1 1 220px; min-width: 0; font: inherit; font-size: 15px; padding: 8px 12px; border-radius: 8px;

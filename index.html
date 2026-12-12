@@ -8,8 +8,8 @@
 <link rel="manifest" href="manifest.webmanifest">
 <link rel="icon" href="icons/icon-192.png">
 <link rel="apple-touch-icon" href="icons/icon-192.png">
-<link rel="stylesheet" href="css/reader.css?v=1.6.0">
-<link rel="stylesheet" href="css/pdf.css?v=1.6.0">
+<link rel="stylesheet" href="css/reader.css?v=1.7.0">
+<link rel="stylesheet" href="css/pdf.css?v=1.7.0">
 </head>
 <body class="light">
 <div id="app">
@@ -35,10 +35,10 @@
     <div id="shelf-none" hidden><p>No books match “<span id="shelf-none-q"></span>”.</p><button id="shelf-clear">Show All Books</button></div>
     <div id="shelf-empty" hidden>
       <p class="big">No books yet.</p>
-      <p>Press <b>Open a Book…</b> and choose an e-book (EPUB), a PDF, a Word file or a Markdown file on this device. It's kept here, with your place, highlights, comments and bookmarks, and works without the internet.</p>
+      <p>Press <b>Open a Book…</b> (or drop files here) and choose an e-book (EPUB), a PDF, a Word file or a Markdown file on this device. It's kept here, with your place, highlights, comments and bookmarks, and works without the internet.</p>
     </div>
     <div id="lib-version"></div>
-    <input id="file" type="file" accept=".epub,.cbz,.cbr,.cb7,.cbt,.pdf,.docx,.md,.markdown,.txt,application/epub+zip,application/pdf,application/vnd.openxmlformats-officedocument.wordprocessingml.document,text/markdown,text/plain" hidden>
+    <input id="file" type="file" multiple accept=".epub,.cbz,.cbr,.cb7,.cbt,.pdf,.docx,.md,.markdown,.txt,application/epub+zip,application/pdf,application/vnd.openxmlformats-officedocument.wordprocessingml.document,text/markdown,text/plain" hidden>
     <input id="notesfile" type="file" accept=".notes,.json,application/json" hidden>
   </section>
 
@@ -100,6 +100,6 @@
   <div id="toast" hidden></div>
   <div id="printarea" aria-hidden="true"></div>
 </div>
-<script type="module" src="js/reader.js?v=1.6.0"></script>
+<script type="module" src="js/reader.js?v=1.7.0"></script>
 </body>
 </html>
