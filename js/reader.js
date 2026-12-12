@@ -7,7 +7,7 @@ import { readComic, fixedEpub, ComicView, thumb } from "./comic.js";
 import * as wordio from "./wordio.js";
 import * as md from "./md.js";
 
-export const VERSION = "1.8.0";
+export const VERSION = "1.9.0";
 const $ = (id) => document.getElementById(id);
 const OBJ = md.OBJ || "￼";
 const NOTE_TOKEN = /([fe]-?\d+)/;
@@ -48,7 +48,7 @@ const dbAll = (s) => tx(s, "readonly", (o) => o.getAll());
 if (navigator.storage && navigator.storage.persist) navigator.storage.persist().catch(() => {});
 
 const S = { theme: "light", font: "Caladea", size: 19, lh: 1.55, margin: 6, align: "justify", mode: "paged", hl: "lightGray",
-  awake: true, author: "", panelW: 340, width: "full", spread: true, arrows: "auto", popGap: 56, popAt: null, vmargin: 22, orient: "auto", cfit: "page", cspread: true, shelfSort: "opened" };
+  awake: true, author: "", panelW: 340, width: "full", spread: true, arrows: "auto", popGap: 56, popAt: null, vmargin: 22, orient: "auto", cfit: "page", cspread: true, shelfSort: "opened", shelfView: "grid", readOpen: true };
 const MEASURE = { narrow: 25, medium: 30, wide: 37 };   // the longest line (em): about 55, 65 and 80 letters
 async function loadSettings() {
   try { Object.assign(S, (await dbGet("kv", "settings")) || {}); } catch (e) { /* defaults */ }
@@ -144,6 +144,25 @@ function ask(title, body, buttons) {
 }
 
 // ------------------------------------------------------------------ the library
+// 1.9.0: the books on the shelf, those being read and those read (kept apart below)
+const shelfCards = () => [...document.querySelectorAll("#shelf .bookcard, #shelf-read .bookcard")];
+const readDate = (t) => { const d = new Date(t); return d.toLocaleDateString(undefined, { day: "numeric", month: "short", year: "numeric" }); };
+async function markRead(ids, on) {
+  for (const id of ids) {
+    const b = await dbGet("books", id);
+    if (!b) continue;
+    if (on) b.read = b.read || Date.now(); else delete b.read;
+    await dbPut("books", b);
+  }
+  toast(on ? (ids.length === 1 ? "Marked as read" : ids.length + " books marked as read") : (ids.length === 1 ? "Marked as not read" : ids.length + " books marked as not read"), 2200);
+}
+function showView() {
+  $("library").classList.toggle("listview", S.shelfView === "list");
+  $("shelf-view").textContent = S.shelfView === "list" ? "Covers" : "List";
+  $("read-head").setAttribute("aria-expanded", S.readOpen ? "true" : "false");
+  $("shelf-read").hidden = !S.readOpen;
+}
+
 // 1.8.0: books chosen on the shelf, to delete together
 const picked = new Set();
 let lastPick = null, longPressed = false, choosing = false;
@@ -155,7 +174,7 @@ function pick(id, on) {
   showPicked();
 }
 function pickRange(a, b) {
-  const cards = [...$("shelf").children].filter((c) => !c.classList.contains("off"));
+  const cards = shelfCards().filter((c) => !c.classList.contains("off"));
   const i = cards.findIndex((c) => c.dataset.id === a), j = cards.findIndex((c) => c.dataset.id === b);
   if (i < 0 || j < 0) return pick(b);
   for (const c of cards.slice(Math.min(i, j), Math.max(i, j) + 1)) picked.add(c.dataset.id);
@@ -164,17 +183,20 @@ function pickRange(a, b) {
   showPicked();
 }
 function showPicked() {
-  for (const c of $("shelf").children) c.classList.toggle("picked", picked.has(c.dataset.id));
+  for (const c of shelfCards()) c.classList.toggle("picked", picked.has(c.dataset.id));
   const on = selecting();
   $("library").classList.toggle("selecting", on);
   $("shelf-selbar").hidden = !on;
   $("shelf-select").hidden = on;
   $("shelf-picked").textContent = picked.size ? (picked.size === 1 ? "1 book selected" : picked.size + " books selected") : "Tap the books to select them";
   $("sel-delete").disabled = !picked.size;
+  const ps = [...picked].map((id) => shelfCards().find((c) => c.dataset.id === id)).filter(Boolean);
+  $("sel-read").hidden = !ps.length || ps.every((c) => c.classList.contains("read"));
+  $("sel-unread").hidden = !ps.length || !ps.some((c) => c.classList.contains("read"));
 }
 function endPicking() { picked.clear(); choosing = false; lastPick = null; showPicked(); }
 function pickAll() {
-  for (const c of $("shelf").children) if (!c.classList.contains("off")) picked.add(c.dataset.id);
+  for (const c of shelfCards()) if (!c.classList.contains("off") && c.offsetParent !== null) picked.add(c.dataset.id);
   choosing = true;
   showPicked();
 }
@@ -242,7 +264,7 @@ async function fillPdfInfo(books) {
       if (!file) continue;
       await pdfShelfInfo(b, file);
       await dbPut("books", b);
-      const card = [...$("shelf").children].find((c) => c.dataset.id === b.id);
+      const card = shelfCards().find((c) => c.dataset.id === b.id);
       if (card && !$("library").hidden) {
         card.dataset.find = fold([b.title, b.author, b.name].join(" "));
         const cv = card.querySelector(".cover");
@@ -257,7 +279,7 @@ async function fillPdfInfo(books) {
 function filterShelf() {
   const q = $("shelf-q").value;
   const words = fold(q).split(/\s+/).filter(Boolean);
-  const cards = [...$("shelf").children];
+  const cards = shelfCards();
   let shown = 0;
   for (const c of cards) {
     const ok = words.every((w) => c.dataset.find.includes(w));
@@ -266,6 +288,9 @@ function filterShelf() {
   }
   $("shelf-count").textContent = words.length ? shown + " of " + cards.length : cards.length + (cards.length === 1 ? " book" : " books");
   $("shelf-none").hidden = !(words.length && !shown && cards.length);
+  const readCards = [...$("shelf-read").children], readShown = readCards.filter((c) => !c.classList.contains("off")).length;
+  $("read-count").textContent = words.length ? readShown + " of " + readCards.length : readCards.length;
+  $("read-head").hidden = !readCards.length || (words.length > 0 && !readShown);
   $("shelf-none-q").textContent = q.trim();
   return cards.filter((c) => !c.classList.contains("off"));
 }
@@ -281,6 +306,10 @@ function setupShelfTools() {
   $("shelf-clear").onclick = () => { q.value = ""; filterShelf(); q.focus(); };
   $("shelf-select").onclick = () => { choosing = true; showPicked(); };
   $("sel-all").onclick = pickAll;
+  $("sel-read").onclick = async () => { const ids = [...picked]; if (!ids.length) return; await markRead(ids, true); endPicking(); showLibrary(); };
+  $("sel-unread").onclick = async () => { const ids = [...picked]; if (!ids.length) return; await markRead(ids, false); endPicking(); showLibrary(); };
+  $("shelf-view").onclick = () => { S.shelfView = S.shelfView === "list" ? "grid" : "list"; saveSettings(); showView(); };
+  $("read-head").onclick = () => { S.readOpen = !S.readOpen; saveSettings(); showView(); };
   $("sel-cancel").onclick = endPicking;
   $("sel-delete").onclick = deletePicked;
   // on the bookshelf: Ctrl+F, or just starting to type, goes to the search box
@@ -305,8 +334,10 @@ async function showLibrary() {
   $("reader").hidden = true;
   $("library").hidden = false;
   const books = sortShelf(await dbAll("books"));
-  const shelf = $("shelf");
+  const shelf = $("shelf"), done = $("shelf-read");
   shelf.textContent = "";
+  done.textContent = "";
+  showView();
   $("shelf-empty").hidden = books.length > 0;
   $("shelf-tools").hidden = books.length === 0;
   $("shelf-sort").value = S.shelfSort;
@@ -323,6 +354,9 @@ async function showLibrary() {
     card.append(el("span", "kind", { pdf: "PDF", docx: "WORD", md: "TEXT", comic: "COMIC" }[b.kind] || "EPUB"));
     card.append(el("div", "t", b.title || b.name));
     if (b.author) card.append(el("div", "a", b.author));
+    if (b.read) { card.classList.add("read"); card.append(el("div", "done", "✓ Read " + readDate(b.read))); }
+    if (b.kind !== "pdf" && !b.read) card.title = (b.pct ? Math.round(b.pct * 100) + "% read" : "Not started");
+    if (b.opened) card.append(el("div", "when", "Opened " + readDate(b.opened)));
     if (b.kind !== "pdf") {
       const pb = el("div", "pbar");
       const i = el("i");
@@ -363,8 +397,11 @@ async function showLibrary() {
       clearTimeout(hold);
     });
     card.addEventListener("contextmenu", (e) => { if (longPressed || selecting()) e.preventDefault(); });
-    shelf.append(card);
+    (b.read ? done : shelf).append(card);
   }
+  const nRead = done.children.length;
+  $("read-head").hidden = nRead === 0;
+  $("read-count").textContent = nRead;
   for (const id of [...picked]) if (!books.some((b) => b.id === id)) picked.delete(id);
   showPicked();
   filterShelf();
@@ -1789,6 +1826,11 @@ function moreSheet() {
         item("Bring In a Notes File…", () => $("notesfile").click(), "Marks made in Ross Writer or RW-Draft (the book's .notes file)");
       }
     }
+    if (B.rec) item(B.rec.read ? "Mark as Not Read" : "Mark as Read (Finished)", async () => {
+      const on = !B.rec.read;
+      await markRead([B.rec.id], on);
+      if (on) B.rec.read = Date.now(); else delete B.rec.read;
+    }, B.rec.read ? "Read " + readDate(B.rec.read) + ": it's with the books read, on the shelf" : "It goes with the books read, apart on the shelf");
     item((S.awake ? "✓ " : "") + "Keep the Screen On While Reading", () => { S.awake = !S.awake; saveSettings(); if (S.awake) wakeOn(); else wakeOff(); });
     item("Your Name for Comments…", nameSheet);
     item("About Ross Reader", aboutSheet);
@@ -2054,6 +2096,7 @@ async function start() {
   }
   if ("serviceWorker" in navigator) navigator.serviceWorker.register("sw.js").catch(() => {});
   setupShelfTools();
+  showView();
   await showLibrary();
   // the book you were reading, as you left it
   const books = (await dbAll("books")).sort((a, b) => (b.opened || 0) - (a.opened || 0));

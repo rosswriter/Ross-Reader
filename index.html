@@ -8,8 +8,8 @@
 <link rel="manifest" href="manifest.webmanifest">
 <link rel="icon" href="icons/icon-192.png">
 <link rel="apple-touch-icon" href="icons/icon-192.png">
-<link rel="stylesheet" href="css/reader.css?v=1.8.0">
-<link rel="stylesheet" href="css/pdf.css?v=1.8.0">
+<link rel="stylesheet" href="css/reader.css?v=1.9.0">
+<link rel="stylesheet" href="css/pdf.css?v=1.9.0">
 </head>
 <body class="light">
 <div id="app">
@@ -30,15 +30,22 @@
         <option value="author">Author</option>
       </select>
       <span id="shelf-count"></span>
+      <button id="shelf-view" title="Show the books as covers, or as a list">List</button>
       <button id="shelf-select" title="Choose books (or Ctrl-click them; on a tablet, press and hold one)">Select</button>
     </div>
     <div id="shelf-selbar" hidden>
       <span id="shelf-picked"></span>
       <button id="sel-all">Select All</button>
+      <button id="sel-read">Mark as Read</button>
+      <button id="sel-unread">Mark as Not Read</button>
       <button id="sel-delete" class="danger">Delete Selected…</button>
       <button id="sel-cancel">Cancel</button>
     </div>
-    <div id="shelf"></div>
+    <div id="shelf-scroll">
+      <div id="shelf" class="shelfgrid"></div>
+      <button id="read-head" hidden aria-expanded="true"><span class="arrow">▾</span> <span class="lbl">Read</span> <span id="read-count"></span></button>
+      <div id="shelf-read" class="shelfgrid"></div>
+    </div>
     <div id="shelf-none" hidden><p>No books match “<span id="shelf-none-q"></span>”.</p><button id="shelf-clear">Show All Books</button></div>
     <div id="shelf-empty" hidden>
       <p class="big">No books yet.</p>
@@ -107,6 +114,6 @@
   <div id="toast" hidden></div>
   <div id="printarea" aria-hidden="true"></div>
 </div>
-<script type="module" src="js/reader.js?v=1.8.0"></script>
+<script type="module" src="js/reader.js?v=1.9.0"></script>
 </body>
 </html>

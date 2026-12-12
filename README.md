@@ -62,6 +62,11 @@ CBZ, CBR, CB7 and CBT files, and EPUBs laid out page by page (fixed layout), ope
 - Tap the middle to hide the bars.
 
 
+### Books read, and the list view (1.9.0)
+
+- **Mark as Read**: choose books on the shelf (Ctrl-click, Select, or press and hold) and press **Mark as Read**, or use **Mark as Read (Finished)** in a book's ⋮ menu. Books read go apart, under a **Read** heading below the others, each with a green **✓ Read** and the date. Tap the heading to fold it away. **Mark as Not Read** puts a book back.
+- **List** (beside Select) shows the shelf as a list: a small cover, title, author, when it was last opened, the kind of book, and how far you've read. **Covers** goes back. Ross Reader remembers which you chose.
+
 ### Opening and deleting several books (1.8.0)
 
 - **Ctrl+O** opens books, from the bookshelf or from inside a book.
