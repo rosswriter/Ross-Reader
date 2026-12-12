@@ -62,6 +62,12 @@ CBZ, CBR, CB7 and CBT files, and EPUBs laid out page by page (fixed layout), ope
 - Tap the middle to hide the bars.
 
 
+### Opening and deleting several books (1.8.0)
+
+- **Ctrl+O** opens books, from the bookshelf or from inside a book.
+- To choose books on the shelf: **Ctrl-click** them (**Shift-click** for a run of them), press **Select**, or on a tablet **press and hold** one, then tap the others. **Ctrl+A** chooses all the books shown (after a search, only those found).
+- **Delete Selected…** (or the **Delete** key) asks first, listing them: **Delete Selected** or **Cancel**. The files they came from aren't touched. **Esc** or **Cancel** stops choosing.
+
 ### Adding several books at once (1.7.0)
 
 In **Open a Book…**, choose as many files as you like (Ctrl-click or Shift-click, or a long press then tap more on a tablet), or drop them on the bookshelf from a file manager. They all go on the shelf, and a message says how many were added, which were already there and any that couldn't be read. Choosing just one opens it, as before.

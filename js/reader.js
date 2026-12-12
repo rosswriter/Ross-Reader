@@ -7,7 +7,7 @@ import { readComic, fixedEpub, ComicView, thumb } from "./comic.js";
 import * as wordio from "./wordio.js";
 import * as md from "./md.js";
 
-export const VERSION = "1.7.0";
+export const VERSION = "1.8.0";
 const $ = (id) => document.getElementById(id);
 const OBJ = md.OBJ || "￼";
 const NOTE_TOKEN = /([fe]-?\d+)/;
@@ -134,7 +134,7 @@ function ask(title, body, buttons) {
       cancel.onclick = () => { closeSheet(); ok(null); };
       row.append(cancel);
       for (const [label, value, main] of buttons) {
-        const b = el("button", main ? "primary" : "", label);
+        const b = el("button", main === "danger" ? "danger" : main ? "primary" : "", label);
         b.onclick = () => { closeSheet(); ok(value); };
         row.append(b);
       }
@@ -144,6 +144,62 @@ function ask(title, body, buttons) {
 }
 
 // ------------------------------------------------------------------ the library
+// 1.8.0: books chosen on the shelf, to delete together
+const picked = new Set();
+let lastPick = null, longPressed = false, choosing = false;
+const selecting = () => choosing || picked.size > 0;
+function pick(id, on) {
+  if (on === undefined ? picked.has(id) : !on) picked.delete(id); else picked.add(id);
+  lastPick = id;
+  if (picked.size) choosing = true;
+  showPicked();
+}
+function pickRange(a, b) {
+  const cards = [...$("shelf").children].filter((c) => !c.classList.contains("off"));
+  const i = cards.findIndex((c) => c.dataset.id === a), j = cards.findIndex((c) => c.dataset.id === b);
+  if (i < 0 || j < 0) return pick(b);
+  for (const c of cards.slice(Math.min(i, j), Math.max(i, j) + 1)) picked.add(c.dataset.id);
+  lastPick = b;
+  choosing = true;
+  showPicked();
+}
+function showPicked() {
+  for (const c of $("shelf").children) c.classList.toggle("picked", picked.has(c.dataset.id));
+  const on = selecting();
+  $("library").classList.toggle("selecting", on);
+  $("shelf-selbar").hidden = !on;
+  $("shelf-select").hidden = on;
+  $("shelf-picked").textContent = picked.size ? (picked.size === 1 ? "1 book selected" : picked.size + " books selected") : "Tap the books to select them";
+  $("sel-delete").disabled = !picked.size;
+}
+function endPicking() { picked.clear(); choosing = false; lastPick = null; showPicked(); }
+function pickAll() {
+  for (const c of $("shelf").children) if (!c.classList.contains("off")) picked.add(c.dataset.id);
+  choosing = true;
+  showPicked();
+}
+async function deletePicked() {
+  if (!picked.size) return;
+  const ids = [...picked];
+  const books = (await Promise.all(ids.map((id) => dbGet("books", id)))).filter(Boolean);
+  const names = books.map((b) => "“" + (b.title || b.name) + "”");
+  const list = el("div");
+  list.append(el("p", "", (ids.length === 1 ? names[0] + " is" : "These " + ids.length + " books are") +
+    " removed from Ross Reader on this device, with the highlights, comments and bookmarks in them (save those first from a book's ⋮ menu if you want them). The files they came from aren't touched."));
+  if (ids.length > 1) {
+    const ul = el("ul", "dellist");
+    for (const n of names.slice(0, 12)) ul.append(el("li", "", n));
+    if (names.length > 12) ul.append(el("li", "", "…and " + (names.length - 12) + " more"));
+    list.append(ul);
+  }
+  const v = await ask(ids.length === 1 ? "Delete this book?" : "Delete " + ids.length + " books?", list, [["Delete Selected", "yes", "danger"]]);
+  if (v !== "yes") return;
+  for (const id of ids) { await dbDel("books", id); await dbDel("files", id); }
+  endPicking();
+  await showLibrary();
+  toast(ids.length === 1 ? "1 book deleted" : ids.length + " books deleted", 2500);
+}
+
 // 1.6.0: the shelf searched (titles, authors, file names; capitals and accents don't matter) and put in order
 const fold = (s) => String(s || "").normalize("NFD").replace(/\p{M}/gu, "").toLowerCase();
 const sortKeyTitle = (b) => fold(b.title || b.name).replace(/^(the|a|an)\s+/, "");
@@ -223,12 +279,20 @@ function setupShelfTools() {
   });
   $("shelf-sort").addEventListener("change", () => { S.shelfSort = $("shelf-sort").value; saveSettings(); showLibrary(); });
   $("shelf-clear").onclick = () => { q.value = ""; filterShelf(); q.focus(); };
+  $("shelf-select").onclick = () => { choosing = true; showPicked(); };
+  $("sel-all").onclick = pickAll;
+  $("sel-cancel").onclick = endPicking;
+  $("sel-delete").onclick = deletePicked;
   // on the bookshelf: Ctrl+F, or just starting to type, goes to the search box
   document.addEventListener("keydown", (e) => {
     if ($("library").hidden || !$("reader").hidden) return;
     if (!$("sheet").hidden) return;
     const typing = /^(INPUT|TEXTAREA|SELECT)$/.test((document.activeElement || {}).tagName || "");
     if ((e.ctrlKey || e.metaKey) && !e.altKey && e.key.toLowerCase() === "f") { e.preventDefault(); q.focus(); q.select(); return; }
+    // 1.8.0: Ctrl+A chooses all the books shown, Delete deletes those chosen (asks first), Esc stops choosing
+    if (!typing && (e.ctrlKey || e.metaKey) && !e.altKey && e.key.toLowerCase() === "a") { e.preventDefault(); pickAll(); return; }
+    if (!typing && (e.key === "Delete" || e.key === "Backspace") && picked.size) { e.preventDefault(); deletePicked(); return; }
+    if (!typing && e.key === "Escape" && selecting()) { e.preventDefault(); endPicking(); return; }
     if (!typing && !e.ctrlKey && !e.metaKey && !e.altKey && e.key.length === 1 && e.key.trim() && !$("shelf-tools").hidden) {
       q.focus();                  // the key itself then lands in the box
     }
@@ -278,9 +342,31 @@ async function showLibrary() {
       showLibrary();
     };
     card.append(del);
-    card.onclick = () => openBook(b.id);
+    const tick = el("span", "tick", "✓");
+    card.append(tick);
+    if (picked.has(b.id)) card.classList.add("picked");
+    // 1.8.0: Ctrl-click (or Shift-click for a run) chooses; while choosing, a tap does; press and hold starts it
+    card.onclick = (e) => {
+      if (longPressed) { longPressed = false; return; }
+      if (e.shiftKey && lastPick) { pickRange(lastPick, b.id); return; }
+      if (e.ctrlKey || e.metaKey || selecting()) { pick(b.id); return; }
+      openBook(b.id);
+    };
+    let hold = 0;
+    card.addEventListener("pointerdown", (e) => {
+      if (e.pointerType === "mouse") return;
+      clearTimeout(hold);
+      hold = setTimeout(() => { longPressed = true; pick(b.id, true); if (navigator.vibrate) navigator.vibrate(15); }, 550);
+    });
+    for (const ev of ["pointerup", "pointercancel", "pointerleave", "pointermove"]) card.addEventListener(ev, (e) => {
+      if (ev === "pointermove" && Math.abs(e.movementX) + Math.abs(e.movementY) < 3) return;
+      clearTimeout(hold);
+    });
+    card.addEventListener("contextmenu", (e) => { if (longPressed || selecting()) e.preventDefault(); });
     shelf.append(card);
   }
+  for (const id of [...picked]) if (!books.some((b) => b.id === id)) picked.delete(id);
+  showPicked();
   filterShelf();
   fillPdfInfo(books);
 }
@@ -1914,6 +2000,13 @@ async function start() {
   rigTouch();
   rigSelection();
   $("lib-open").onclick = () => $("file").click();
+  // 1.8.0: Ctrl+O opens books, from the shelf or from a book
+  document.addEventListener("keydown", (e) => {
+    if ((e.ctrlKey || e.metaKey) && !e.altKey && !e.shiftKey && e.key.toLowerCase() === "o") {
+      e.preventDefault();
+      $("file").click();
+    }
+  }, true);
   $("file").onchange = (e) => { const fs = [...e.target.files]; e.target.value = ""; addFiles(fs); };
   // 1.7.0: books dropped on the bookshelf go on it
   const lib = $("library");

@@ -48,6 +48,23 @@ input, select { font: inherit; color: var(--ink); background: var(--paper); bord
 .brand img { width: 30px; height: 30px; border-radius: 7px; }
 
 /* the library */
+/* 1.8.0: books chosen, to delete together */
+#shelf-select { font: inherit; font-size: 14px; padding: 7px 12px; border-radius: 8px; border: 1px solid var(--line); background: var(--ui); color: inherit; }
+#shelf-selbar { display: flex; align-items: center; gap: 8px; padding: 8px 16px 0; flex: none; flex-wrap: wrap; }
+#shelf-selbar[hidden] { display: none; }
+#shelf-picked { flex: 1; font-weight: 600; }
+#shelf-selbar button { font: inherit; font-size: 14px; padding: 7px 12px; border-radius: 8px; border: 1px solid var(--line); background: var(--ui); color: inherit; }
+#shelf-selbar button.danger, .sheet-in button.danger { background: #b3261e; color: #fff; border-color: transparent; }
+#shelf-selbar button.danger:disabled { opacity: .45; }
+#library.selecting .bookcard .del { display: none; }
+.dellist { max-height: 34vh; overflow-y: auto; margin: 4px 0 10px; padding-left: 22px; }
+.bookcard .tick { display: none; position: absolute; top: 6px; left: 6px; width: 26px; height: 26px; border-radius: 50%;
+  border: 2px solid #fff; background: rgba(0,0,0,.35); color: #fff; font-size: 15px; line-height: 22px; text-align: center; box-shadow: 0 1px 4px rgba(0,0,0,.4); }
+#library.selecting .bookcard .tick { display: block; }
+#library.selecting .bookcard .kind { visibility: hidden; }
+.bookcard.picked .tick { background: var(--accent); }
+.bookcard.picked .cover { outline: 3px solid var(--accent); outline-offset: 2px; }
+
 /* 1.7.0: books being dropped on the shelf */
 #library.dropping #shelf { outline: 3px dashed var(--accent); outline-offset: -10px; border-radius: 12px; }
 
@@ -61,7 +78,7 @@ input, select { font: inherit; color: var(--ink); background: var(--paper); bord
 #shelf-none { padding: 30px 16px; text-align: center; color: var(--muted); flex: 1; }
 .bookcard.off { display: none; }
 #shelf { flex: 1; overflow-y: auto; padding: 16px; display: grid; grid-template-columns: repeat(auto-fill, minmax(140px, 1fr)); gap: 18px; align-content: start; }
-.bookcard { display: flex; flex-direction: column; gap: 6px; cursor: pointer; position: relative; }
+.bookcard { user-select: none; -webkit-user-select: none; -webkit-touch-callout: none; display: flex; flex-direction: column; gap: 6px; cursor: pointer; position: relative; }
 .bookcard .cover { aspect-ratio: 2 / 3; border-radius: 6px; overflow: hidden; background: var(--ui2); box-shadow: 0 2px 8px rgba(0,0,0,.18);
   display: flex; align-items: center; justify-content: center; text-align: center; padding: 10px; font-family: var(--font); font-size: 16px; }
 .bookcard .cover img { width: 100%; height: 100%; object-fit: cover; }

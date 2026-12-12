@@ -8,8 +8,8 @@
 <link rel="manifest" href="manifest.webmanifest">
 <link rel="icon" href="icons/icon-192.png">
 <link rel="apple-touch-icon" href="icons/icon-192.png">
-<link rel="stylesheet" href="css/reader.css?v=1.7.0">
-<link rel="stylesheet" href="css/pdf.css?v=1.7.0">
+<link rel="stylesheet" href="css/reader.css?v=1.8.0">
+<link rel="stylesheet" href="css/pdf.css?v=1.8.0">
 </head>
 <body class="light">
 <div id="app">
@@ -18,7 +18,7 @@
   <section id="library">
     <header class="bar">
       <div class="brand"><img src="icons/icon-192.png" alt=""><span>Ross Reader</span></div>
-      <button id="lib-open" class="primary">Open a Book…</button>
+      <button id="lib-open" class="primary" title="Open one or more books (Ctrl+O)">Open a Book…</button>
       <button id="lib-more" class="icon" title="Settings and help" aria-label="Settings and help">⋮</button>
     </header>
     <div id="shelf-tools" hidden>
@@ -30,6 +30,13 @@
         <option value="author">Author</option>
       </select>
       <span id="shelf-count"></span>
+      <button id="shelf-select" title="Choose books (or Ctrl-click them; on a tablet, press and hold one)">Select</button>
+    </div>
+    <div id="shelf-selbar" hidden>
+      <span id="shelf-picked"></span>
+      <button id="sel-all">Select All</button>
+      <button id="sel-delete" class="danger">Delete Selected…</button>
+      <button id="sel-cancel">Cancel</button>
     </div>
     <div id="shelf"></div>
     <div id="shelf-none" hidden><p>No books match “<span id="shelf-none-q"></span>”.</p><button id="shelf-clear">Show All Books</button></div>
@@ -100,6 +107,6 @@
   <div id="toast" hidden></div>
   <div id="printarea" aria-hidden="true"></div>
 </div>
-<script type="module" src="js/reader.js?v=1.7.0"></script>
+<script type="module" src="js/reader.js?v=1.8.0"></script>
 </body>
 </html>
