@@ -10,7 +10,7 @@ By Jacob Ross."""
 import json, mimetypes, os, secrets, socket, sys, threading, urllib.parse, urllib.request
 from http.server import SimpleHTTPRequestHandler, ThreadingHTTPServer
 
-VERSION = "1.9.0"
+VERSION = "1.9.1"
 APP_NAME = "Ross Reader"
 PORT = 47318                    # fixed: the library is kept with the address, so it must stay the same
 HOST = "127.0.0.1"

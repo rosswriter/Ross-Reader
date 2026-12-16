@@ -4,7 +4,7 @@ set -eu
 HERE=$(cd "$(dirname "$0")" && pwd)
 APP=$(cd "$HERE/.." && pwd)
 OUT=$1
-REV=2           # the package's own revision: 2 = PDFs open (pdf.js for older web engines)
+REV=1           # the package's own revision (1.9.0-2: PDFs opened, with pdf.js for older web engines)
 VER=$(sed -n 's/^VERSION = "\(.*\)"/\1/p' "$HERE/ross_reader.py")
 WEB=$(sed -n 's/.*const VERSION = "\([0-9.]*\)".*/\1/p' "$APP/js/reader.js" | head -1)
 [ -z "$WEB" ] || [ "$WEB" = "$VER" ] || { echo "the web app is $WEB, the desktop $VER: make them the same" >&2; exit 1; }

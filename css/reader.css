@@ -71,7 +71,7 @@ input, select { font: inherit; color: var(--ink); background: var(--paper); bord
 /* 1.6.0: search and order */
 #shelf-tools { display: flex; align-items: center; gap: 8px; padding: 10px 16px 0; flex: none; flex-wrap: wrap; }
 #shelf-q { flex: 1 1 220px; min-width: 0; font: inherit; font-size: 15px; padding: 8px 12px; border-radius: 8px;
-  border: 1px solid var(--line); background: var(--bg, #fff); color: inherit; }
+  border: 1px solid var(--line); background: var(--paper); color: var(--ink); }   /* 1.9.1: readable in dark mode */
 #shelf-q:focus { outline: 2px solid var(--accent); outline-offset: 0; border-color: transparent; }
 #shelf-sort { font: inherit; font-size: 14px; padding: 7px 8px; border-radius: 8px; border: 1px solid var(--line); background: var(--ui); color: inherit; }
 #shelf-count { font-size: 12px; color: var(--muted); white-space: nowrap; }

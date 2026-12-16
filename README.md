@@ -6,7 +6,7 @@ A reader for phone and tablet: e-books (EPUB), comics and graphic novels (CBZ, C
 
 On a phone or tablet, use the browser's menu and choose *Add to Home screen* or *Install app*. It then opens like any other app and works offline.
 
-**On a Linux computer (Debian, Ubuntu, RossDeck):** install `ross-reader_1.9.0-2_all.deb` (`sudo apt install ./ross-reader_1.9.0-2_all.deb`), built from the `desktop` folder with `sh desktop/build-deb.sh OUT-DIR`. It's the same app in a window of its own, with no browser needed, and works without the internet. Start it from the menu, or type `rr` (or `ross-reader`); `rr book.epub` adds a book and opens it, and while Ross Reader is open, `rr` hands the book to it. Saving notes asks where, Print opens the print dialog, links go to your browser, and Read aloud uses the computer's own voices. The library is kept in `~/.local/share/ross-reader`, separate from the one in a browser.
+**On a Linux computer (Debian, Ubuntu, RossDeck):** install `ross-reader_1.9.1-1_all.deb` (`sudo apt install ./ross-reader_1.9.1-1_all.deb`), built from the `desktop` folder with `sh desktop/build-deb.sh OUT-DIR`. It's the same app in a window of its own, with no browser needed, and works without the internet. Start it from the menu, or type `rr` (or `ross-reader`); `rr book.epub` adds a book and opens it, and while Ross Reader is open, `rr` hands the book to it. Saving notes asks where, Print opens the print dialog, links go to your browser, and Read aloud uses the computer's own voices. The library is kept in `~/.local/share/ross-reader`, separate from the one in a browser.
 
 ## Reading
 
@@ -63,6 +63,10 @@ CBZ, CBR, CB7 and CBT files, and EPUBs laid out page by page (fixed layout), ope
 - ☰ shows every page as a small picture, with your bookmarks: tap one to go there. 🔖 bookmarks the page. ⋮ ▸ Go to Page.
 - Tap the middle to hide the bars.
 
+
+### The search box in dark mode (1.9.1)
+
+The bookshelf's search box now follows dark mode, so what you type in it shows clearly (it stayed white, with pale words in it).
 
 ### Books read, and the list view (1.9.0)
 
