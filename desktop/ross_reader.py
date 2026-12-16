@@ -18,6 +18,10 @@ HERE = os.path.dirname(os.path.abspath(__file__))
 APP_DIR = next(d for d in (os.environ.get("ROSS_READER_APP", ""), os.path.join(HERE, "app"), os.path.join(HERE, ".."),
                            "/usr/share/ross-reader/app") if d and os.path.isfile(os.path.join(d, "index.html")))
 APP_DIR = os.path.abspath(APP_DIR)
+# 1.9.0: pdf.js built for older browsers too: the web engine of Qt is a Chrome a little behind (Debian 13's is
+# Chrome 122), and the app's pdf.js wants newer (Promise.withResolvers, URL.parse…). Served in its place.
+LEGACY = next((d for d in (os.path.join(HERE, "pdfjs-legacy"), "/usr/share/ross-reader/pdfjs-legacy")
+               if os.path.isfile(os.path.join(d, "pdf.min.mjs"))), None)
 DATA = os.path.join(os.environ.get("XDG_DATA_HOME") or os.path.expanduser("~/.local/share"), "ross-reader")
 KEY_FILE = os.path.join(DATA, "running.key")
 BOOKS = (".epub", ".pdf", ".cbz", ".cbr", ".cb7", ".cbt", ".docx", ".md", ".markdown", ".txt", ".notes")
@@ -64,6 +68,9 @@ class Handler(SimpleHTTPRequestHandler):
             return self._say(200, data, "application/octet-stream")
         if u.path in ("/sw.js",):                           # no offline cache here: it's on this computer already
             return self._say(404, b"")
+        if LEGACY and u.path in ("/vendor/pdfjs/pdf.min.mjs", "/vendor/pdfjs/pdf.worker.min.mjs"):
+            with open(os.path.join(LEGACY, os.path.basename(u.path)), "rb") as f:
+                return self._say(200, f.read(), "text/javascript")
         return super().do_GET()
 
     def do_POST(self):

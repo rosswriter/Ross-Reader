@@ -105,6 +105,13 @@ def first():
             wait(300)
         check(n == 2, "the comic on the shelf too (%s)" % n)
         shot("rr-3-comic.png")
+        # a PDF (pdf.js, built for older web engines: Qt's is a Chrome a little behind)
+        pdf = os.environ.get("RR_TEST_PDF")
+        if pdf:
+            rr.ui["give"]([pdf])
+            got = until("document.querySelector('.pdfpage canvas, canvas') && document.body.innerText.includes(' of ')", 20000)
+            check(got and not js("document.body.innerText.includes(\"couldn't be read\")"), "a PDF opens, its pages drawn")
+            shot("rr-5-pdf.png")
         # saving a file: asks where (the test answers), and it's saved there
         from PyQt6.QtWidgets import QFileDialog
         target = os.path.join(OUT, "saved notes.md")
@@ -146,7 +153,8 @@ def second():
         check(until("!!(window.RR && window.RR.addFile)"), "next time: the app again")
         wait(1500)
         n = ajs(COUNT)
-        check(n == 2, "the library kept: both books still on the shelf (%s)" % n)
+        want = 3 if os.environ.get("RR_TEST_PDF") else 2
+        check(n == want, "the library kept: every book still on the shelf (%s)" % n)
         check(until("!!(window.RR.B && (window.RR.B.book || window.RR.B.rec)) || document.querySelector('#library').hidden", 15000), "and the book you were reading (the comic), open again")
         shot("rr-4-again.png")
     except Exception as e:

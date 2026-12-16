@@ -4,18 +4,21 @@ set -eu
 HERE=$(cd "$(dirname "$0")" && pwd)
 APP=$(cd "$HERE/.." && pwd)
 OUT=$1
+REV=2           # the package's own revision: 2 = PDFs open (pdf.js for older web engines)
 VER=$(sed -n 's/^VERSION = "\(.*\)"/\1/p' "$HERE/ross_reader.py")
 WEB=$(sed -n 's/.*const VERSION = "\([0-9.]*\)".*/\1/p' "$APP/js/reader.js" | head -1)
 [ -z "$WEB" ] || [ "$WEB" = "$VER" ] || { echo "the web app is $WEB, the desktop $VER: make them the same" >&2; exit 1; }
 T=$(mktemp -d); D=$T/ross-reader
 mkdir -p $D/DEBIAN $D/usr/bin $D/usr/share/ross-reader/app $D/usr/share/applications $D/usr/share/doc/ross-reader
-sed "s/@VERSION@/$VER/" "$HERE/debian/control" > $D/DEBIAN/control
+sed "s/@VERSION@/$VER-$REV/" "$HERE/debian/control" > $D/DEBIAN/control
 install -m 755 "$HERE/debian/postinst" "$HERE/debian/postrm" $D/DEBIAN/
 # the web app itself, as on the website (not its notes, tests or this folder)
 (cd "$APP" && tar cf - --exclude=./desktop --exclude=./README.md --exclude='./.git*' --exclude='*.zip' --exclude='__pycache__' .) |
   (cd $D/usr/share/ross-reader/app && tar xf -)
 for f in index.html js/reader.js css/reader.css; do [ -f "$D/usr/share/ross-reader/app/$f" ] || { echo "missing $f" >&2; exit 1; }; done
 install -m 644 "$HERE/ross_reader.py" $D/usr/share/ross-reader/ross_reader.py
+mkdir -p $D/usr/share/ross-reader/pdfjs-legacy
+install -m 644 "$HERE"/pdfjs-legacy/* $D/usr/share/ross-reader/pdfjs-legacy/
 printf '#!/bin/sh\nexec python3 /usr/share/ross-reader/ross_reader.py "$@"\n' > $D/usr/bin/ross-reader
 chmod 755 $D/usr/bin/ross-reader
 install -m 644 "$HERE/ross-reader.desktop" $D/usr/share/applications/ross-reader.desktop
@@ -34,6 +37,6 @@ find $D/usr/share -type f -exec chmod 644 {} +
 SIZE=$(du -sk $D/usr | cut -f1)
 sed -i "/^Section:/i Installed-Size: $SIZE" $D/DEBIAN/control
 mkdir -p "$OUT"
-dpkg-deb --root-owner-group --build $D "$OUT/ross-reader_${VER}_all.deb" >/dev/null
+dpkg-deb --root-owner-group --build $D "$OUT/ross-reader_${VER}-${REV}_all.deb" >/dev/null
 rm -rf "$T"
-echo "$OUT/ross-reader_${VER}_all.deb"
+echo "$OUT/ross-reader_${VER}-${REV}_all.deb"

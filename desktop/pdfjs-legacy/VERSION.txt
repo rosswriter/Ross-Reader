@@ -1,0 +1,1 @@
+pdfjs-dist 5.4.624 legacy build (for the older web engines of Qt): build/pdf.min.mjs, build/pdf.worker.min.mjs (Apache-2.0)
