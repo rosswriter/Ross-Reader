@@ -1,0 +1,7 @@
+#!/bin/sh
+# the short name, rr: only if nothing else has it (Debian's own "rr" is a debugger)
+set -e
+if [ "$1" = configure ] && [ ! -e /usr/bin/rr ] && [ ! -L /usr/bin/rr ]; then
+  ln -s ross-reader /usr/bin/rr
+fi
+exit 0
