@@ -15,7 +15,8 @@
 //     except zoomed in, when the Hand scrolls whatever touches it.
 //   - Ross Reader 1.10.0: true full screen. The page fills the whole screen; the bar floats over it and slides
 //     away after a few seconds, the mouse pointer with it. Move the mouse, or tap the bottom of the screen,
-//     to bring it back (tap there again to hide it); T shows or hides it from the keyboard.
+//     to bring it back (tap there again to hide it); T shows or hides it from the keyboard. A tap on the bar's
+//     empty space puts it away; a three-finger tap on the page shows or hides it.
 //   - The drawings stay with each page while the PDF is open (back and forth, and the next time it's presented),
 //     and go when it's closed. Nothing is changed in the PDF.
 
@@ -697,9 +698,9 @@ export async function present(doc, start = 1, opts = {}) {
   const BAR_WAIT = 3000;
   let barTimer = 0;
   const barBusy = () => bar.matches(":hover") || bar.contains(document.activeElement) && document.activeElement !== bar;
-  const hideBar = () => {
+  const hideBar = (now = false) => {
     clearTimeout(barTimer);
-    if (barBusy()) { barTimer = setTimeout(hideBar, BAR_WAIT); return; }
+    if (!now && barBusy()) { barTimer = setTimeout(hideBar, BAR_WAIT); return; }
     root.classList.add("barhidden");
     if (document.activeElement && bar.contains(document.activeElement)) root.focus();
   };
@@ -714,8 +715,35 @@ export async function present(doc, start = 1, opts = {}) {
     if (Math.abs(e.movementX) + Math.abs(e.movementY) < 2) return;       // (a mouse that only twitched)
     showBar();
   });
-  bar.addEventListener("pointerdown", () => showBar(), true);
+  bar.addEventListener("pointerdown", (e) => {
+    // a tap on the bar's empty space (not a button, a list or a colour) puts it away
+    if (!e.target.closest("button, select, input")) { e.preventDefault(); hideBar(true); return; }
+    showBar();
+  }, true);
   bar.addEventListener("focusin", () => showBar());
+  // a three-finger tap on the page shows or hides the bar (and neither zooms nor turns the page)
+  let tri = null;
+  ink.addEventListener("pointerdown", (e) => {
+    if (e.pointerType !== "touch") return;
+    if (touches.size === 3) {
+      pinch = null;                                   // (the pinch the second finger began: not this)
+      tri = { t: Date.now(), at: new Map([...touches].map(([id, q]) => [id, q.slice()])), moved: false };
+    } else if (touches.size > 3) tri = null;
+  });
+  ink.addEventListener("pointermove", (e) => {
+    if (!tri || e.pointerType !== "touch") return;
+    const a = tri.at.get(e.pointerId), b = touches.get(e.pointerId);
+    if (a && b && Math.hypot(b[0] - a[0], b[1] - a[1]) > 24) tri.moved = true;
+    if (tri.moved) pinch = null;
+  });
+  const triUp = () => {
+    if (!tri || touches.size) return;
+    const ok = !tri.moved && Date.now() - tri.t < 700;
+    tri = null;
+    if (ok) toggleBar();
+  };
+  ink.addEventListener("pointerup", triUp);
+  ink.addEventListener("pointercancel", () => { if (!touches.size) tri = null; });
 
   // --- the bar's buttons, keys, and finishing
   let resolveDone;
