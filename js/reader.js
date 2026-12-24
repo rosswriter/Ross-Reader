@@ -7,7 +7,7 @@ import { readComic, fixedEpub, ComicView, thumb } from "./comic.js";
 import * as wordio from "./wordio.js";
 import * as md from "./md.js";
 
-export const VERSION = "1.9.1";
+export const VERSION = "1.10.0";
 const $ = (id) => document.getElementById(id);
 const OBJ = md.OBJ || "￼";
 const NOTE_TOKEN = /([fe]-?\d+)/;
@@ -348,10 +348,10 @@ async function showLibrary() {
     card.onkeydown = (e) => { if (e.key === "Enter") { e.preventDefault(); openBook(b.id); } };
     card.dataset.find = fold([b.title, b.author, b.name].join(" "));
     card.dataset.id = b.id;
-    const cover = el("div", "cover");
+    const cover = el("div", "cover" + (b.kind === "slides" ? " slidecover" : ""));
     if (b.cover) { const im = el("img"); im.src = b.cover; im.alt = ""; cover.append(im); } else cover.textContent = b.title || b.name;
     card.append(cover);
-    card.append(el("span", "kind", { pdf: "PDF", docx: "WORD", md: "TEXT", comic: "COMIC" }[b.kind] || "EPUB"));
+    card.append(el("span", "kind", { pdf: "PDF", docx: "WORD", md: "TEXT", comic: "COMIC", slides: "SLIDES" }[b.kind] || "EPUB"));
     card.append(el("div", "t", b.title || b.name));
     if (b.author) card.append(el("div", "a", b.author));
     if (b.read) { card.classList.add("read"); card.append(el("div", "done", "✓ Read " + readDate(b.read))); }
@@ -435,11 +435,11 @@ async function addFile(file, how = {}) {
   const say = (m, t) => { if (!how.quiet) toast(m, t); };
   if (!file) return { status: "skipped" };
   let kind = kindOf(file);
-  if (!kind) { say("Ross Reader opens e-books (EPUB), comics (CBZ, CBR, CB7), PDFs, Word files (.docx) and Markdown or text files.", 4000); return { status: "skipped" }; }
+  if (!kind) { say("Ross Reader opens e-books (EPUB), comics (CBZ, CBR, CB7), PDFs, Word files (.docx), PowerPoint slide shows (.pptx) and Markdown or text files.", 4000); return { status: "skipped" }; }
   const id = safeName(file.name) + ":" + file.size;
   let rec = await dbGet("books", id);
   if (!rec) {
-    rec = { id, name: file.name, kind, title: file.name.replace(/\.(epub|pdf|docx|md|markdown|txt|cbz|cbr|cb7|cbt)$/i, "").replace(/[_]+/g, " "), author: "", size: file.size, added: Date.now(),
+    rec = { id, name: file.name, kind, title: file.name.replace(/\.(epub|pdf|docx|pptx|md|markdown|txt|cbz|cbr|cb7|cbt)$/i, "").replace(/[_]+/g, " "), author: "", size: file.size, added: Date.now(),
       opened: Date.now(), pct: 0, place: null, marks: [] };
     // an EPUB laid out page by page (a comic or picture book): read as a comic
     if (kind === "epub") { try { if (await fixedEpub(await file.arrayBuffer())) kind = rec.kind = "comic"; } catch (e) { /* an ordinary e-book */ } }
@@ -455,6 +455,16 @@ async function addFile(file, how = {}) {
       } catch (e) { say("That comic couldn't be read: " + ((e && e.message) || e), 4000); return { status: "failed" }; }
     } else if (kind === "pdf") {
       await pdfShelfInfo(rec, file);
+    } else if (kind === "slides") {
+      try {
+        const { readPptx } = await import("./pptx.js");
+        const deck = await readPptx(await file.arrayBuffer(), file.name);
+        rec.title = deck.title || rec.title;
+        rec.author = deck.author || "";
+        rec.pages = deck.count;
+        rec.cover = await deck.cover().catch(() => null);
+        deck.close();
+      } catch (e) { say("That slide show couldn't be read: " + ((e && e.message) || e), 4000); return { status: "failed" }; }
     } else {
       try {
         const book = await loadBook(kind, file);
@@ -476,6 +486,7 @@ function kindOf(file) {
   if (n.endsWith(".pdf") || file.type === "application/pdf") return "pdf";
   if (n.endsWith(".epub") || file.type === "application/epub+zip") return "epub";
   if (n.endsWith(".docx")) return "docx";
+  if (n.endsWith(".pptx")) return "slides";
   if (/\.(cbz|cbr|cb7|cbt)$/.test(n)) return "comic";
   if (/\.(md|markdown|txt)$/.test(n) || /^text\//.test(file.type)) return "md";
   return null;
@@ -523,7 +534,9 @@ async function openBook(id) {
   holdOrientation(false);
   if (rec.kind === "pdf") return openPdf(rec, file);
   if (rec.kind === "comic") return openComic(rec, file);
+  if (rec.kind === "slides") return openSlides(rec, file);
   $("comicbox").hidden = true;
+  $("slidebox").hidden = true;
   $("view").hidden = false;
   $("pdfbox").hidden = true;
   $("pages").hidden = false;
@@ -585,6 +598,10 @@ function closeBook() {
   if (B.pdf && B.pdf.destroy) { try { B.pdf.destroy(); } catch (e) { /* gone */ } }
   B.pdf = null;
   if (B.comic) { B.comic.destroy(); B.comic = null; }
+  if (B.slides) { B.slides.destroy(); B.slides = null; }
+  $("slidebox").hidden = true;
+  $("slidebox").textContent = "";
+  $("reader").classList.remove("slides-on");
   $("comicbox").hidden = true;
   $("view").hidden = false;
   $("reader").classList.remove("comic-on");
@@ -1051,6 +1068,7 @@ function rigTouch() {
   document.addEventListener("keydown", (e) => {
     if ($("reader").hidden || /^(INPUT|TEXTAREA|SELECT)$/.test(document.activeElement.tagName)) return;
     if (B.rec && B.rec.kind === "pdf") return;
+    if (B.slides) { if (!e.ctrlKey && !e.metaKey && !e.altKey) B.slides.key(e); return; }
     if (B.comic) {
       if (e.key === "Escape") { if (!$("sheet").hidden) closeSheet(); return; }
       if ((e.ctrlKey || e.metaKey) && e.key.toLowerCase() === "b") { e.preventDefault(); comicBookmark(); return; }
@@ -1905,6 +1923,137 @@ async function openPdf(rec, file) {
     share: (fl) => giveFile(fl, fl.name),
     wordDoc: async (lines, base) => { const blob = await wordio.writeDocx(lines, async () => null, base); return giveFile(blob, safeName(base) + ".docx"); },
   });
+}
+
+// ------------------------------------------------------------------ 1.10.0: PowerPoint slide shows
+// The slides one under another, each as wide as the window lets it be (its words can be selected and copied), with
+// the speaker's notes under each if wanted; Present (P, or F5) shows them a slide at a time, full screen, with the
+// drawing tools, as a PDF is presented.
+async function openSlides(rec, file) {
+  $("view").hidden = true;
+  $("pdfbox").hidden = true;
+  $("comicbox").hidden = true;
+  const box = $("slidebox");
+  box.hidden = false;
+  $("reader").classList.add("slides-on");
+  for (const b of ["b-panel", "b-search", "b-mark", "b-look", "pg-prev", "pg-next"]) $(b).hidden = true;
+  $("foot").hidden = false;
+  box.textContent = "";
+  box.append(el("div", "cwait", "Opening…"));
+  let deck;
+  try {
+    const { readPptx } = await import("./pptx.js");
+    deck = await readPptx(await (file instanceof File ? file : new File([file], rec.name)).arrayBuffer(), rec.name);
+  } catch (e) { toast("That slide show couldn't be read: " + ((e && e.message) || e), 4000); showLibrary(); return; }
+  if (B.rec !== rec) { deck.close(); return; }
+  if (!deck.count) { deck.close(); toast("There are no slides in it.", 3000); showLibrary(); return; }
+  B.slides = slidesView(box, deck, rec);
+}
+function slidesView(box, deck, rec) {
+  box.textContent = "";
+  const bar = el("div", "sbar");
+  const where = el("span", "swhere", "");
+  const present = el("button", "sbtn sprimary", "▶ Present");
+  present.title = "Show the slides a slide at a time, filling the screen, with tools to draw on them (P, F5)";
+  const notesB = el("button", "sbtn", "Notes");
+  notesB.title = "Show the speaker's notes under each slide";
+  bar.append(where, el("span", "sgap"), notesB, present);
+  const list = el("div", "slist");
+  box.append(bar, list);
+  const N = deck.count, items = [];
+  let showNotes = !!S.slideNotes, current = 0;
+  const sized = () => {
+    // as large as the window lets a whole slide be (its width, and its height under the bar)
+    const s = Math.max(0.1, Math.min((list.clientWidth - 32) / deck.width, (list.clientHeight - 54) / deck.height, 1280 / deck.width));
+    for (const it of items) {
+      it.frame.style.width = (deck.width * s) + "px"; it.frame.style.height = (deck.height * s) + "px";
+      if (it.inner) it.inner.style.transform = `scale(${s})`;
+    }
+  };
+  for (let i = 0; i < N; i++) {
+    const card = el("div", "sslide" + (deck.hidden(i) ? " shidden" : ""));
+    const frame = el("div", "sframe");
+    const label = el("div", "snum", `${i + 1}` + (deck.hidden(i) ? "  ·  hidden (left out of Present)" : ""));
+    const notes = el("div", "snotes");
+    notes.hidden = !showNotes;
+    card.append(label, frame, notes);
+    list.append(card);
+    items.push({ card, frame, notes, inner: null, filled: false });
+  }
+  // each slide made when it comes near the screen
+  const fill = async (k) => {
+    const it = items[k];
+    if (it.filled) return;
+    it.filled = true;
+    const sl = await deck.slide(k);
+    sl.style.transformOrigin = "0 0";
+    it.inner = sl;
+    it.frame.append(sl);
+    sized();
+    const t = await deck.notes(k);
+    it.notes.textContent = t || "(no notes)";
+    it.notes.classList.toggle("none", !t);
+  };
+  const io = new IntersectionObserver((ents) => { for (const e of ents) if (e.isIntersecting) fill(items.findIndex((x) => x.card === e.target)); }, { root: list, rootMargin: "800px 0px" });
+  for (const it of items) io.observe(it.card);
+  const ro = new ResizeObserver(() => sized());
+  ro.observe(list);
+  sized();
+  // where we are: the slide most in view
+  const onScroll = () => {
+    const r = list.getBoundingClientRect(), mid = r.top + r.height * 0.4;
+    let best = 0;
+    for (let k = 0; k < N; k++) { const b = items[k].card.getBoundingClientRect(); if (b.top <= mid) best = k; else break; }
+    if (best !== current || !where.textContent) {
+      current = best;
+      where.textContent = `Slide ${best + 1} of ${N}`;
+      rec.place = { slide: best };
+      rec.pct = N > 1 ? best / (N - 1) : 1;
+      $("progress-fill").style.width = (rec.pct * 100).toFixed(1) + "%";
+      $("st-chapter").textContent = `Slide ${best + 1}`;
+      $("st-pct").textContent = `of ${N}  ·  ${Math.round(rec.pct * 100)}%`;
+      clearTimeout(onScroll.t);
+      onScroll.t = setTimeout(() => dbPut("books", rec).catch(() => {}), 400);
+    }
+  };
+  list.addEventListener("scroll", onScroll, { passive: true });
+  const goTo = (k, smooth = false) => { k = Math.max(0, Math.min(N - 1, k)); items[k].card.scrollIntoView({ block: "start", behavior: smooth ? "smooth" : "auto" }); };
+  notesB.onclick = () => {
+    showNotes = !showNotes; S.slideNotes = showNotes; saveSettings();
+    notesB.classList.toggle("on", showNotes);
+    for (const it of items) it.notes.hidden = !showNotes;
+  };
+  notesB.classList.toggle("on", showNotes);
+  let presenting = null;
+  const startPresent = async () => {
+    if (presenting) return;
+    const doc = deck.pdfLike();
+    if (!doc.numPages) { toast("Every slide is hidden, so there's nothing to present.", 3000); return; }
+    // from the slide in view (or the next one shown, if that one is hidden)
+    let k = doc.order.findIndex((i) => i >= current);
+    if (k < 0) k = doc.order.length - 1;
+    const { present: show } = await import("./present.js");
+    presenting = await show(doc, k + 1, {});
+    presenting.finished.then((last) => { presenting = null; goTo(doc.order[(last || 1) - 1]); });
+  };
+  present.onclick = startPresent;
+  const key = (e) => {
+    if (presenting) return;
+    const k = e.key;
+    if (k === "p" || k === "P" || k === "F5") { e.preventDefault(); startPresent(); }
+    else if (k === "ArrowDown" || k === "ArrowRight" || k === "PageDown" || k === " ") { e.preventDefault(); goTo(current + 1, true); }
+    else if (k === "ArrowUp" || k === "ArrowLeft" || k === "PageUp") { e.preventDefault(); goTo(current - 1, true); }
+    else if (k === "Home") { e.preventDefault(); goTo(0); }
+    else if (k === "End") { e.preventDefault(); goTo(N - 1); }
+    else if (k === "Escape" && !$("sheet").hidden) closeSheet();
+  };
+  // back where it was left
+  const start = rec.place && rec.place.slide != null ? rec.place.slide : 0;
+  requestAnimationFrame(() => { goTo(start); onScroll(); });
+  return {
+    key, present: startPresent, goTo, get current() { return current; },
+    destroy() { io.disconnect(); ro.disconnect(); if (presenting) presenting.done(); deck.close(); },
+  };
 }
 
 // ------------------------------------------------------------------ 1.4.0: comics and graphic novels

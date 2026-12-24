@@ -15,6 +15,19 @@
 @font-face { font-family: "Lora"; src: url(../fonts/lora-latin-400-italic.woff2) format("woff2"); font-weight: 400; font-style: italic; font-display: swap; }
 @font-face { font-family: "Lora"; src: url(../fonts/lora-latin-700-normal.woff2) format("woff2"); font-weight: 700; font-style: normal; font-display: swap; }
 @font-face { font-family: "Lora"; src: url(../fonts/lora-latin-700-italic.woff2) format("woff2"); font-weight: 700; font-style: italic; font-display: swap; }
+/* 1.10.0: stand-ins for Calibri, Arial and Times New Roman, at the same widths (for PowerPoint slides) */
+@font-face { font-family: "Carlito"; src: url(../fonts/carlito-latin-400-normal.woff2) format("woff2"); font-weight: 400; font-style: normal; font-display: swap; }
+@font-face { font-family: "Carlito"; src: url(../fonts/carlito-latin-400-italic.woff2) format("woff2"); font-weight: 400; font-style: italic; font-display: swap; }
+@font-face { font-family: "Carlito"; src: url(../fonts/carlito-latin-700-normal.woff2) format("woff2"); font-weight: 700; font-style: normal; font-display: swap; }
+@font-face { font-family: "Carlito"; src: url(../fonts/carlito-latin-700-italic.woff2) format("woff2"); font-weight: 700; font-style: italic; font-display: swap; }
+@font-face { font-family: "Arimo"; src: url(../fonts/arimo-latin-400-normal.woff2) format("woff2"); font-weight: 400; font-style: normal; font-display: swap; }
+@font-face { font-family: "Arimo"; src: url(../fonts/arimo-latin-400-italic.woff2) format("woff2"); font-weight: 400; font-style: italic; font-display: swap; }
+@font-face { font-family: "Arimo"; src: url(../fonts/arimo-latin-700-normal.woff2) format("woff2"); font-weight: 700; font-style: normal; font-display: swap; }
+@font-face { font-family: "Arimo"; src: url(../fonts/arimo-latin-700-italic.woff2) format("woff2"); font-weight: 700; font-style: italic; font-display: swap; }
+@font-face { font-family: "Tinos"; src: url(../fonts/tinos-latin-400-normal.woff2) format("woff2"); font-weight: 400; font-style: normal; font-display: swap; }
+@font-face { font-family: "Tinos"; src: url(../fonts/tinos-latin-400-italic.woff2) format("woff2"); font-weight: 400; font-style: italic; font-display: swap; }
+@font-face { font-family: "Tinos"; src: url(../fonts/tinos-latin-700-normal.woff2) format("woff2"); font-weight: 700; font-style: normal; font-display: swap; }
+@font-face { font-family: "Tinos"; src: url(../fonts/tinos-latin-700-italic.woff2) format("woff2"); font-weight: 700; font-style: italic; font-display: swap; }
 @font-face { font-family: "Inter"; src: url(../fonts/inter-latin-400-normal.woff2) format("woff2"); font-weight: 400; font-style: normal; font-display: swap; }
 @font-face { font-family: "Inter"; src: url(../fonts/inter-latin-400-italic.woff2) format("woff2"); font-weight: 400; font-style: italic; font-display: swap; }
 @font-face { font-family: "Inter"; src: url(../fonts/inter-latin-600-normal.woff2) format("woff2"); font-weight: 600; font-style: normal; font-display: swap; }
@@ -318,3 +331,26 @@ input, select { font: inherit; color: var(--ink); background: var(--paper); bord
 #library.listview .bookcard.picked { background: color-mix(in srgb, var(--accent) 12%, transparent); }
 #library.listview .bookcard.picked .cover { outline: none; }
 @media (max-width: 600px) { #library.listview .bookcard .when { display: none; } #library.listview .bookcard { grid-template-columns: 40px minmax(0, 1fr) 0 96px 28px; column-gap: 10px; } }
+
+/* (1.10.0) PowerPoint slide shows: the slides one under another, on grey */
+#slidebox { flex: 1; position: relative; min-width: 0; display: flex; flex-direction: column; background: var(--ui2); }
+#slidebox .cwait { color: var(--muted); text-align: center; margin-top: 30vh; font-family: system-ui, sans-serif; }
+#slidebox .sbar { flex: none; display: flex; align-items: center; gap: 8px; padding: 6px 12px; border-bottom: 1px solid var(--line, rgba(0,0,0,.12));
+  font: 14px system-ui, sans-serif; color: var(--ink); background: var(--ui); }
+#slidebox .sgap { flex: 1; }
+#slidebox .swhere { font-variant-numeric: tabular-nums; color: var(--muted); }
+#slidebox .sbtn { font: inherit; padding: 7px 14px; border-radius: 8px; border: 1px solid var(--line, rgba(0,0,0,.18)); background: transparent; color: inherit; cursor: pointer; min-height: 38px; }
+#slidebox .sbtn.on { background: var(--accent); color: #fff; border-color: var(--accent); }
+#slidebox .sbtn.sprimary { background: var(--accent); color: #fff; border-color: var(--accent); font-weight: 600; }
+#slidebox .slist { flex: 1; overflow-y: auto; overscroll-behavior: contain; padding: 16px 16px 40vh; }
+#slidebox .sslide { margin: 0 auto 22px; width: fit-content; }
+#slidebox .snum { font: 12px system-ui, sans-serif; color: var(--muted); margin: 0 0 4px 2px; }
+#slidebox .sframe { position: relative; overflow: hidden; background: #fff; box-shadow: 0 1px 4px rgba(0,0,0,.25); }
+#slidebox .sframe > .rrslide { position: absolute; left: 0; top: 0; }
+#slidebox .shidden .sframe { opacity: .55; }
+#slidebox .snotes { max-width: 100%; box-sizing: border-box; margin-top: 6px; padding: 8px 12px; border-left: 3px solid var(--accent); background: var(--ui);
+  font: 15px/1.45 system-ui, sans-serif; color: var(--ink); white-space: pre-wrap; }
+#slidebox .snotes.none { color: var(--muted); font-style: italic; }
+/* a slide show's cover: its first slide, whole, on the card */
+.bookcard .cover.slidecover { display: flex; align-items: center; justify-content: center; background: #3a3d42; }
+.bookcard .cover.slidecover img { height: auto; object-fit: contain; background: #fff; box-shadow: 0 1px 3px rgba(0,0,0,.4); }

@@ -6,9 +6,9 @@ Section: text
 Priority: optional
 Depends: python3 (>= 3.9), python3-pyqt6, python3-pyqt6.qtwebengine, python3-pyqt6.qtwebchannel
 Recommends: python3-pyqt6.qttexttospeech, qt6-speech-speechd-plugin, speech-dispatcher
-Description: e-book reader: EPUB, comics, PDF, Word and Markdown
+Description: e-book reader: EPUB, comics, PDF, Word, PowerPoint and Markdown
  Ross Reader in a window of its own, with no browser needed: a bookshelf of
- e-books (EPUB), comics (CBZ, CBR, CB7), PDFs, Word and Markdown files, each
+ e-books (EPUB), comics (CBZ, CBR, CB7), PDFs, Word, PowerPoint and Markdown files, each
  opening at your place, with highlights, comments, bookmarks and notes for
  Ross Writer. It works without the internet. Start it with ross-reader, or rr
  for short; "rr book.epub" adds a book and opens it.

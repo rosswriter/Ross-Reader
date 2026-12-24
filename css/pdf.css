@@ -94,8 +94,12 @@
 .present .pscroll:hover > div { background: rgba(30,30,36,.8); }
 .present .pbar .pzoom { font-size: 15px; min-width: 60px; font-variant-numeric: tabular-nums; }
 .present[data-tool="erase"] .pink { cursor: cell; }
+/* 1.10.0: true full screen: the page has the whole screen, the bar floats over it and hides */
+.present .pbar { position: absolute; left: 0; right: 0; bottom: 0; z-index: 5; transition: transform .25s ease, opacity .25s ease; }
+.present.barhidden .pbar { transform: translateY(100%); opacity: 0; pointer-events: none; }
+.present.barhidden, .present.barhidden .pink, .present.barhidden[data-tool="hand"] .pink { cursor: none; }
 .present .pbar { flex: none; display: flex; flex-wrap: wrap; justify-content: center; align-items: center; gap: 2px; padding: 4px 8px calc(4px + env(safe-area-inset-bottom));
-  background: #16151a; color: #e8e3d9; font: 15px system-ui, sans-serif; }
+  background: rgba(22, 21, 26, .9); color: #e8e3d9; font: 15px system-ui, sans-serif; }
 .present .pbar button, .present .pbar select { flex: none; min-width: 42px; height: 44px; padding: 0 8px; border: 0; border-radius: 8px;
   background: transparent; color: inherit; font: inherit; font-size: 20px; cursor: pointer; }
 .present .pbar select { font-size: 15px; background: #2a2930; }

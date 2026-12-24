@@ -13,6 +13,9 @@
 //   - Draw: Pen, Highlighter (see-through), Line, Arrow, Box, Circle; six colours; three thicknesses; Eraser (a
 //     touch takes away what it touches); Undo; Clear. A stylus draws even with the Hand chosen,
 //     except zoomed in, when the Hand scrolls whatever touches it.
+//   - Ross Reader 1.10.0: true full screen. The page fills the whole screen; the bar floats over it and slides
+//     away after a few seconds, the mouse pointer with it. Move the mouse, or tap the bottom of the screen,
+//     to bring it back (tap there again to hide it); T shows or hides it from the keyboard.
 //   - The drawings stay with each page while the PDF is open (back and forth, and the next time it's presented),
 //     and go when it's closed. Nothing is changed in the PDF.
 
@@ -623,7 +626,9 @@ export async function present(doc, start = 1, opts = {}) {
         }
         // a single tap (once it's clear it wasn't the first of two): the right two thirds onward, the left back;
         // zoomed in, a tap does nothing (it's for scrolling then)
-        const timer = wasZoomed ? 0 : setTimeout(() => { lastTap = null; go(n + (x > W / 3 ? 1 : -1)); }, 300);
+        // 1.10.0: a finger's (or stylus's) tap along the bottom of the screen shows or hides the bar instead
+        const barTap = e.pointerType !== "mouse" && y > H * 0.82;
+        const timer = setTimeout(() => { lastTap = null; if (barTap) toggleBar(); else if (!wasZoomed) go(n + (x > W / 3 ? 1 : -1)); }, 300);
         lastTap = { t: now, x, y, timer };
         return;
       }
@@ -688,10 +693,35 @@ export async function present(doc, start = 1, opts = {}) {
     paint();
   };
 
+  // --- 1.10.0: the bar floats over the page and hides itself (and the mouse pointer) when not in use
+  const BAR_WAIT = 3000;
+  let barTimer = 0;
+  const barBusy = () => bar.matches(":hover") || bar.contains(document.activeElement) && document.activeElement !== bar;
+  const hideBar = () => {
+    clearTimeout(barTimer);
+    if (barBusy()) { barTimer = setTimeout(hideBar, BAR_WAIT); return; }
+    root.classList.add("barhidden");
+    if (document.activeElement && bar.contains(document.activeElement)) root.focus();
+  };
+  const showBar = (wait = BAR_WAIT) => {
+    root.classList.remove("barhidden");
+    clearTimeout(barTimer);
+    barTimer = setTimeout(hideBar, wait);
+  };
+  const toggleBar = () => { if (root.classList.contains("barhidden")) showBar(); else hideBar(); };
+  root.addEventListener("pointermove", (e) => {
+    if (e.pointerType !== "mouse") return;
+    if (Math.abs(e.movementX) + Math.abs(e.movementY) < 2) return;       // (a mouse that only twitched)
+    showBar();
+  });
+  bar.addEventListener("pointerdown", () => showBar(), true);
+  bar.addEventListener("focusin", () => showBar());
+
   // --- the bar's buttons, keys, and finishing
   let resolveDone;
   const finished = new Promise((ok) => { resolveDone = ok; });
   const done = async () => {
+    clearTimeout(barTimer);
     stopMotion();
     window.removeEventListener("resize", onResize);
     window.removeEventListener("keydown", onKey, true);
@@ -742,6 +772,7 @@ export async function present(doc, start = 1, opts = {}) {
     else if (k === "Home") go(1);
     else if (k === "End") go(N);
     else if (k === "Escape") done();
+    else if (k === "t" || k === "T") toggleBar();
     else used = false;
     if (used) { e.preventDefault(); e.stopImmediatePropagation(); }
     else if ((e.ctrlKey || e.metaKey || e.altKey) && !/^F\d+$/.test(k)) { e.preventDefault(); e.stopImmediatePropagation(); }   // (nothing behind it changed)
@@ -757,6 +788,7 @@ export async function present(doc, start = 1, opts = {}) {
     if (root.requestFullscreen && opts.fullscreen !== false) { await root.requestFullscreen({ navigationUI: "hide" }); root.dataset.fs = "1"; }
   } catch (e) { /* the window's own size, then */ }
   root.focus();
+  showBar(4000);                                     // (shown at first, so it's known to be there)
   // the pages' sizes: the first shown at once, the rest as they come (most PDFs: all the same)
   {
     const p0 = await getPage(n), v = p0.getViewport({ scale: 1 });

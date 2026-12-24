@@ -3,14 +3,14 @@
 needed. Its own copy of the app is served from this computer only (127.0.0.1), so it works without the internet,
 and the library (books, places, highlights, notes) is kept in ~/.local/share/ross-reader.
 
-    ross-reader [BOOK...]      (or rr)  opens Ross Reader, adding any books named (EPUB, PDF, CBZ, DOCX, MD…)
+    ross-reader [BOOK...]      (or rr)  opens Ross Reader, adding any books named (EPUB, PDF, CBZ, DOCX, PPTX, MD…)
 
 Run again while it's open, it hands the books to the open window instead of opening another.
 By Jacob Ross."""
 import json, mimetypes, os, secrets, socket, sys, threading, urllib.parse, urllib.request
 from http.server import SimpleHTTPRequestHandler, ThreadingHTTPServer
 
-VERSION = "1.9.1"
+VERSION = "1.10.0"
 APP_NAME = "Ross Reader"
 PORT = 47318                    # fixed: the library is kept with the address, so it must stay the same
 HOST = "127.0.0.1"
@@ -24,7 +24,7 @@ LEGACY = next((d for d in (os.path.join(HERE, "pdfjs-legacy"), "/usr/share/ross-
                if os.path.isfile(os.path.join(d, "pdf.min.mjs"))), None)
 DATA = os.path.join(os.environ.get("XDG_DATA_HOME") or os.path.expanduser("~/.local/share"), "ross-reader")
 KEY_FILE = os.path.join(DATA, "running.key")
-BOOKS = (".epub", ".pdf", ".cbz", ".cbr", ".cb7", ".cbt", ".docx", ".md", ".markdown", ".txt", ".notes")
+BOOKS = (".epub", ".pdf", ".cbz", ".cbr", ".cb7", ".cbt", ".docx", ".pptx", ".md", ".markdown", ".txt", ".notes")
 TYPES = {".js": "text/javascript", ".mjs": "text/javascript", ".wasm": "application/wasm", ".css": "text/css",
          ".json": "application/json", ".webmanifest": "application/manifest+json", ".svg": "image/svg+xml",
          ".woff2": "font/woff2", ".woff": "font/woff", ".ttf": "font/ttf", ".html": "text/html; charset=utf-8"}
