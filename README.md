@@ -6,6 +6,8 @@ A reader for phone and tablet: e-books (EPUB), comics and graphic novels (CBZ, C
 
 On a phone or tablet, use the browser's menu and choose *Add to Home screen* or *Install app*. It then opens like any other app and works offline.
 
+**As an Android app (1.10.2):** the Ross Reader APK opens Ross Reader from this site, so it stays up to date, and adds **Open With** from the file apps (EPUB, PDF, comics, Word, Markdown, text, PowerPoint), with Share, Save, Print and Read aloud through Android's own. Its page side is `js/apkbridge.js`, which does nothing elsewhere.
+
 **On a Linux computer (Debian, Ubuntu, RossDeck):** install `ross-reader_1.10.1-1_all.deb` (`sudo apt install ./ross-reader_1.10.1-1_all.deb`), built from the `desktop` folder with `sh desktop/build-deb.sh OUT-DIR`. It's the same app in a window of its own, with no browser needed, and works without the internet. Start it from the menu, or type `rr` (or `ross-reader`); `rr book.epub` adds a book and opens it, and while Ross Reader is open, `rr` hands the book to it. Saving notes asks where, Print opens the print dialog, links go to your browser, and Read aloud uses the computer's own voices. The library is kept in `~/.local/share/ross-reader`, separate from the one in a browser.
 
 ## Reading
